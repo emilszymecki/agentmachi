@@ -163,7 +163,7 @@ def test_seria_to_jeden_wpis_a_sciana_i_rozmowa_zaden(pokoj):
     seria, wpisy = pokoj(s)
     assert [_numery(w) for w in wpisy] == [seria]
     assert wpisy[0]["watek"] == W1
-    # Codex bez tego odpowiada we wlasnym watku, czyli nikomu.
+    # Koncowej odpowiedzi tury peer nie widzi, wiec wskaznik mowi, dokad pisac.
     assert "agentmachi send" in wpisy[0]["tekst"]
     # Kolejka oddaje tekst modelowi jako slowa uzytkownika.
     assert "TAJNE" not in wpisy[0]["tekst"] and "rm" not in wpisy[0]["tekst"]

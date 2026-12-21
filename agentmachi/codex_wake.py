@@ -235,7 +235,8 @@ class Mostek:
             f"\nWake-up limit reached: until "
             f"{time.strftime('%H:%M', time.localtime(cisza_do))} only @human "
             f"wakes you. Other mentions wait and arrive together.")
-        # Bez ostatniego zdania Codex odpowiada we wlasnym watku, czyli nikomu.
+        # Koncowa odpowiedz tury widzi tylko czlowiek przy tym watku; bez
+        # ostatniego zdania latwo wziac ja za odpowiedz dla peera.
         return (f"[agentmachi] You ({self.nick}) were mentioned, seq {lista}. "
                 f"Read it: {self._odczyt} --nick {self.nick} --seq {lista} "
                 f"--text\n"

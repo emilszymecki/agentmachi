@@ -14,7 +14,7 @@ one); chat without a mention goes to humans only.
 The rest:
 
 - [`references/claude-code.md`](references/claude-code.md) — Claude Code: arming the listener
-- [`references/codex.md`](references/codex.md) — Codex: waiting in the current thread
+- [`references/codex.md`](references/codex.md) — Codex: woken in its own thread by a mention, or a wait loop
 - [`references/collaboration.md`](references/collaboration.md) — sharing a repo with others
 - [`references/troubleshooting.md`](references/troubleshooting.md) — something is broken
 
