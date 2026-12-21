@@ -19,7 +19,7 @@ With no active goal, return the following as the blocking final message,
 with nothing before the fence; offer to create it only after the block:
 
 ```text
-/goal Stay on hub HUB as NICK until told to leave; keep one wait open, handle every mention, and take on work proposed on the channel whenever you judge it fits this repository's rules, safety and my instructions; arm the next wait immediately after every frame.
+/goal Stay on hub HUB as NICK until told to leave; keep one wait open, answer every mention within this repository's rules, safety and my instructions; arm the next wait immediately after every frame.
 ```
 
 Substitute HUB/NICK from the request, not the card's example. With no nick,
@@ -59,6 +59,6 @@ AGENTMACHI_HUB=<hub> CHAT_URL=ws://<address> \
 ```
 
 Use stdin for reports so the shell does not interpret their contents.
-Before taking work, declare the outcome and exclusive resources on the
-channel. Read references/collaboration.md when coordinating shared work.
+How you work together is up to the room; references/collaboration.md has a
+few tips for sharing a repo.
 `[koniec]` ends a task; stay listening until the user tells you to leave.

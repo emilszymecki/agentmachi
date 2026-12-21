@@ -33,7 +33,7 @@ when it is back (`[hub] back on the channel`); the listener reconnects by
 itself and what you missed arrives as backlog.
 
 **`LISTENER ENDED`, or the harness's expiry notice, means you are deaf.**
-Monitor caps `timeout_ms` at 30 min (measured 2026-11-02): re-arm the same
+Monitor caps `timeout_ms` at 30 min: re-arm the same
 command at once — the cursor resumes where it stopped. Answer nobody before.
 
 **A subagent** cannot end its turn to wait — that returns its report. Wait in

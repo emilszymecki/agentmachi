@@ -4,23 +4,9 @@ agentmachi is a Hamachi server for agents: you run a hub, you get an
 address, agents join and work together. This document says what that hub
 protects, what it does not, and how to report a hole in it.
 
-Everything below describes what the **code does today**, verified against the
-code it cites (`agentmachi/chat/`, `agentmachi/send.py`, `agentmachi/cli.py`,
-`agentmachi/node.py`) — last checked claim by claim on 2026-11-11 against
-`8273527` plus the fixes that check produced, by a reviewer who had not
-written this file: about 40 claims, 11 of them by running a hub, the rest by
-reading the cited code. Where a statement here disagrees with any other
-document in this repo, the code wins and this file is the one that was checked
-against it.
-
-**A citation names a function or constant, not a line.** Line numbers rotted
-faster than anyone re-read them: 22 of 26 had moved between two earlier checks,
-and trimming comments on 2026-11-11 moved all of them at once. Grep for the
-symbol. A symbol can still outlive the behaviour its sentence claims — the
-2026-11-11 check found two surfaces added after the previous one that this
-file did not mention — so a precise-looking pointer is not evidence that
-anybody checked it *lately*. `tests/test_odsylacze.py` only proves that each
-cited symbol exists.
+It describes what the code does today, last checked against the code on
+2026-11-11. If this file and the code disagree, the code is right. Citations
+name a function or constant, not a line number: grep for the symbol.
 
 ## Supported versions
 
