@@ -23,7 +23,8 @@ import json, os, sys
 from pathlib import Path
 D = Path(os.environ["ATRAPA"]); Q = D / "kolejka.json"
 def czytaj(): return json.loads(Q.read_text()) if Q.exists() else []
-def pisz(k): Q.write_text(json.dumps(k))
+def pisz(k):  # podmiana, nie zapis w miejscu: test czyta ten plik w trakcie
+    n = Q.with_suffix(f".{{os.getpid()}}"); n.write_text(json.dumps(k)); os.replace(n, Q)
 a = sys.argv[1:]
 if a == ["queue", "--help"]:
     print("Usage: codex [PROMPT]" if (D / "stary").exists() else "--thread <T>")
@@ -70,7 +71,9 @@ class _Codex:
     def tura(self):
         """Codex bierze pierwszy wpis z kolejki i zaczyna ture."""
         pierwszy, *reszta = self.kolejka()
-        (self.dir / "kolejka.json").write_text(json.dumps(reszta))
+        nowy = self.dir / "kolejka.nowa"
+        nowy.write_text(json.dumps(reszta))
+        os.replace(nowy, self.dir / "kolejka.json")
         return _numery(pierwszy)
 
     def dopisane(self):
