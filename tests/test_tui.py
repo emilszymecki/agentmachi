@@ -442,6 +442,36 @@ def test_TUI_nie_gubi_note_gdy_jest_takze_subject(tmp_path):
     asyncio.run(scenario())
 
 
+def test_workspace_trafia_do_panelu_a_nie_do_rozmowy(tmp_path, monkeypatch):
+    p = _write_tokens(tmp_path, {
+        "Emil": {"token": "tok-e", "role": "human", "groups": []},
+        "beta": {"token": "tok-b", "role": "agent", "groups": []},
+    })
+    identity, roster = load_human_identity(p)
+    app = tui.AgentmachiApp(_StubQuietAdapter(identity), roster)
+    logi = []
+
+    async def scenario():
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            monkeypatch.setattr(app, "_log", lambda *a, **k: logi.append(a))
+            await app.apply_hub_frame({
+                "type": "participants_snapshot",
+                "participants": [
+                    {"nick": "beta", "role": "agent", "groups": [],
+                     "connected": True, "status": None,
+                     "workspace": {"worktree": "wt", "branch": "main"}}]})
+            assert app.roster["beta"].miejsce == "wt@main"
+            await app.apply_hub_frame({
+                "type": "workspace", "from": "beta", "worktree": "wt",
+                "branch": "light", "head": "abc"})
+            assert app.roster["beta"].miejsce == "wt@light"
+            await app.apply_hub_frame({"type": "workspace", "from": "beta"})
+            assert app.roster["beta"].miejsce == ""
+    asyncio.run(scenario())
+    assert logi == []
+
+
 def test_panel_rules_startuje_SCHOWANY_ale_stan_polaczenia_ZOSTAJE(tmp_path):
     """Prosba operatora 2026-08-13: „Rules/state moze byc z defaultu schowane".
 

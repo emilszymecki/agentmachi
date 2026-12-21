@@ -91,6 +91,15 @@ class Participant:
     status_note: str = ""  # subject / note z ostatniej deklaracji
     last_seq: int = 0      # ostatnia ramka ROZMOWY tego uczestnika
     status_seq: int = 0    # ramka, w ktorej powstala deklaracja statusu
+    miejsce: str = ""      # worktree@branch zywego klienta
+
+
+def _miejsce(dane):
+    """`worktree@branch` z ramki `workspace` albo snapshotu; "" = nieznane."""
+    if not isinstance(dane, dict):
+        return ""
+    return "@".join(dane[k] for k in ("worktree", "branch")
+                    if isinstance(dane.get(k), str) and dane[k])
 
 
 def _normalized_groups(value, *, owner):
@@ -746,6 +755,9 @@ class AgentmachiApp(App):
             zaleglosc = max(0, biezacy - participant.last_seq)
             if participant.last_seq and zaleglosc >= 20:
                 lines.append(f"  silent for {zaleglosc}", style="dim yellow")
+            if participant.miejsce:
+                lines.append(f"  {bezpieczna_jedna_linia(participant.miejsce)}",
+                             style="dim")
             if participant.status:
                 style = {"idle": "green", "working": "yellow",
                          "blocked": "bold red", "review": "cyan"}.get(
@@ -856,6 +868,12 @@ class AgentmachiApp(App):
                 participant.status = state
                 participant.status_note = _opis_deklaracji(frame)
                 self._render_participants()
+        elif kind == "workspace":
+            # Stan do panelu, nie zdarzenie rozmowy. Pusta ramka odwoluje wpis.
+            uczestnik = self.roster.get(frame.get("from"))
+            if uczestnik is not None:
+                uczestnik.miejsce = _miejsce(frame)
+                self._render_participants()
         elif kind == "kick":
             # Trwaly slad wyrzucenia — jedyna ramka poza wzmianka, ktora
             # dochodzi do wszystkich: zmienia SKLAD zespolu, nie tresc
@@ -929,7 +947,8 @@ class AgentmachiApp(App):
                 and not isinstance(item.get("last_seq"), bool) else 0,
                 item.get("status_seq")
                 if isinstance(item.get("status_seq"), int)
-                and not isinstance(item.get("status_seq"), bool) else 0)
+                and not isinstance(item.get("status_seq"), bool) else 0,
+                _miejsce(item.get("workspace")))
         if fresh:
             self.roster = fresh  # snapshot AUTORYTATYWNY — zastepuje zgadywanie
             self._render_participants()
