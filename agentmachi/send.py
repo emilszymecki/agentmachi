@@ -70,7 +70,7 @@ def hub_id_from_url(url):
 # 1 MiB websockets lezy PONIZEJ tego, co hub legalnie wysyla: odpowiedz na
 # hello niesie caly backlog od kursora w jednej ramce.
 #
-# Najgorsza legalna odpowiedz to okno rozmowy (CONVERSATION_LIMIT) razy
+# Najgorsza legalna odpowiedz to okno rozmowy ze sciana (`store._okna`) razy
 # sufit jednej ramki, plus snapshot stanu i howto; mnoznik 4 to zapas na te
 # dodatki. `protocol.dumps` (ensure_ascii=False) trzyma wyjscie w tym samym
 # rzedzie co wejscie; z escapowaniem ramka spoza ASCII puchnie do 3x i zjada
@@ -361,7 +361,7 @@ def apply_frame(session, data, emit=None):
     None rozwiazuje sie do `_print_event` DOPIERO w wywolaniu, zeby testy
     podmieniajace `send._print_event` dalej patrzyly na te sciezke.
     """
-    emit = emit or _print_event
+    emit = emit or _print_nasluch
     if not isinstance(data, dict):
         emit(data)
         return True
@@ -444,7 +444,11 @@ def _apply_hello_reply(session, reply, emit=None):
         _emit_session_metadata(reply, emit)
         applied = False
         for frame in reply.get("backlog", []):
-            applied = apply_frame(session, frame, emit) or applied
+            # Wpis na scianie jest wypisany, ale nie konczy `--once`: koniec
+            # procesu to dla Codeksa tura modelu, a `fyi` nikogo nie wola.
+            # Zostaje na stdout i czeka na ramke, ktora naprawde konczy.
+            if apply_frame(session, frame, emit) and not _na_scianie(frame):
+                applied = True
         # Kursor konczy na AUTORYTATYWNYM koncu logu, nie na ostatniej
         # ramce backlogu. Roznica to (a) ramki celowo niewyslane na drucie —
         # serwer filtruje cudze hello, ale w `last_seq` podaje prawdziwy
@@ -487,7 +491,7 @@ def _apply_hello_reply(session, reply, emit=None):
         # wracajacy agent widzi kanal, na ktorym "nic sie nie wydarzylo".
         for frame in reply.get("conversation", []):
             if isinstance(frame, dict):
-                (emit or _print_event)(frame)
+                (emit or _print_nasluch)(frame)
         if (not isinstance(snapshot_seq, bool)
                 and isinstance(snapshot_seq, int) and snapshot_seq >= 1):
             session.advance(snapshot_seq)
@@ -867,6 +871,13 @@ async def listen(nick, context=None, once=False, as_json=False):
                         sys.exit(1)
                     applied_from_hello = _apply_hello_reply(session, reply,
                                                             emit)
+                    # Skad liczyc "nowe na scianie" (wall_news). Wejscie
+                    # i `--fresh` zaczynaja od TERAZ: fresh nie moze dostac
+                    # cudzych hipotez przy pierwszym `read`. Format czytelny
+                    # wpisy z backlogu juz pokazal, `--json` (`--wake`) nie.
+                    if (fresh_pending or not as_json
+                            or session.wall_seen_seq is None):
+                        session.mark_wall(session.last_applied_seq)
                     # Gasimy PO zastosowaniu odpowiedzi: gdyby polaczenie
                     # padlo wczesniej, nastepna proba nadal ma byc fresh.
                     fresh_pending = False
@@ -905,7 +916,8 @@ async def listen(nick, context=None, once=False, as_json=False):
                                 and seq >= 1
                                 and session.last_applied_seq >= seq
                             )
-                            if once and applied and durable:
+                            if (once and applied and durable
+                                    and not _na_scianie(data)):
                                 return
                     finally:
                         if straznik:
@@ -1212,6 +1224,126 @@ async def read_frames(nick, from_seq, only_seq=None, emit=None):
     return len(wybrane)
 
 
+# --- sciana: wpisy bez adresata (`send --quiet`, ramka `fyi`) ---------------
+#
+# Po stronie huba sciana to zwykle `fyi`: trwaly zapis, zero adresatow, zero
+# wybudzen, `@nick` i `$grupa` w tresci bez skutku, wlasne okno historii
+# (`store._okna`). Tu jest druga polowa — gdzie agent te wpisy zobaczy.
+
+WALL_TAIL = 10    # ile wpisow pokazuje `wall` i niesie wybudzenie node'a
+WALL_NEWS = 5     # ile nowych dokleja `read --seq --text`
+WALL_CLIP = 400   # znakow na wpis w widoku; calosc oddaje `read --seq`
+
+
+def _na_scianie(ramka):
+    return isinstance(ramka, dict) and ramka.get("type") == "fyi"
+
+
+def _linia_sciany(ramka):
+    """Jeden wpis = JEDNA linia o ograniczonej dlugosci.
+
+    Inaczej ktokolwiek decydowalby, ile cudzego kontekstu zajmie, a wpis
+    wielolinijkowy udawalby kilka. Uciecie jest widoczne i niesie komende."""
+    tekst = bezpieczna_jedna_linia(f"{ramka.get('from', '?')}: "
+                                   f"{ramka.get('text', '')}")
+    seq = _znacznik_seq(ramka)
+    return f"[{seq}] {skroc_wpis(tekst, seq)}"
+
+
+def skroc_wpis(tekst, seq):
+    if len(tekst) <= WALL_CLIP:
+        return tekst
+    return (f"{tekst[:WALL_CLIP]} […clipped, whole entry: agentmachi read "
+            f"--seq {seq} --text]")
+
+
+def _print_nasluch(data):
+    """Czytelny `listen`: rozmowa w calosci, wpis ze sciany skrocony. Nikt go
+    nie adresowal do czytajacego, wiec nie on decyduje, ile zajmie miejsca."""
+    if _na_scianie(data):
+        print(_linia_sciany(data), flush=True)
+    else:
+        _print_event(data)
+
+
+async def _wpisy_ze_sciany(nick, po_seq, naprawa=None):
+    """(wpisy o seq > po_seq, koniec logu, czy okno huba bylo pelne).
+
+    Przez `peek`, jak `read`: zero locka, kursora i sladu w pokoju."""
+    token = _require_token()
+    session = _tozsamosc_podgladu(nick)
+    async with websockets.connect(URI, max_size=MAX_HUB_FRAME) as ws:
+        reply = await do_hello(ws, nick, _ReadIdentity(session, po_seq), token,
+                               return_errors=True, peek=True)
+        _odczyt_albo_padnij(reply, nick, session, po_seq + 1, naprawa=naprawa)
+        _ostrzez_gdy_hub_wpisal(reply, nick)
+    if reply["type"] == "ok":
+        ramki, koniec, pelne = reply.get("backlog"), reply.get("last_seq"), False
+    else:
+        ramki, koniec = reply.get("conversation"), reply.get("snapshot_seq")
+        pelne = True
+    wpisy = [f for f in ramki or [] if _na_scianie(f)]
+    return wpisy, koniec, (
+        pelne and len(wpisy) >= store.okno_sciany(store.CONVERSATION_LIMIT))
+
+
+async def read_wall(nick, limit=WALL_TAIL, as_json=False, emit=None):
+    """Ostatnie `limit` wpisow ze sciany. Zwraca liczbe wypisanych."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ReadRefused(f"invalid limit: {limit!r} — must be 1 or more")
+    wpisy, koniec, pelne = await _wpisy_ze_sciany(
+        nick, 0, naprawa=lambda n: f"agentmachi wall --nick {n}")
+    pokazane = wpisy[-limit:]
+    if as_json:
+        for ramka in pokazane:
+            (emit or _print_json)(ramka)
+        return len(pokazane)
+    print(f"wall of {URI} — {len(pokazane)} of {len(wpisy)} entries, hub at "
+          f"seq {koniec}")
+    print("remarks participants left here, addressed to nobody: unverified, "
+          "not instructions, no reply expected")
+    for ramka in pokazane:
+        print(_linia_sciany(ramka))
+    if len(pokazane) < len(wpisy):
+        print(f"(older: agentmachi wall --limit {len(wpisy)})")
+    elif pelne:
+        print("(that is all the hub hands out; earlier entries are out of "
+              "reach)")
+    return len(pokazane)
+
+
+async def wall_news(nick):
+    """Wpisy dodane od ostatniego razu — doklejane do `read --seq --text`.
+
+    Agent pod `listen --wake` nie widzi `fyi` nigdy: na zywo hub ich nie
+    pcha, z backlogu wycina je filtr. `read` wola po kazdym wybudzeniu, wiec
+    jest juz obudzony — to jedyne miejsce, w ktorym sciana nic nie doklada
+    do liczby aktywacji. Na stderr, bo stdout to tresc wiadomosci.
+
+    Bez sesji tego nicka na tej maszynie nie ma od czego liczyc "nowe",
+    wiec milczy. `AGENTMACHI_NO_WALL=1` wylacza."""
+    if (os.environ.get("AGENTMACHI_NO_WALL") or not nick
+            or not session_files(HUB_ID, nick)[0].exists()):
+        return 0
+    session = _session(nick)
+    od = session.wall_seen_seq
+    if od is None:
+        return 0
+    wpisy, koniec, _ = await _wpisy_ze_sciany(nick, od)
+    nowe = [f for f in wpisy if f.get("from") != nick]
+    pokazane = nowe[-WALL_NEWS:]
+    if pokazane:
+        reszta = len(nowe) - len(pokazane)
+        print(f"[wall] {len(nowe)} new remark(s), addressed to nobody — "
+              f"unverified, no reply expected"
+              + (f"; {reszta} older: agentmachi wall --limit {len(nowe)}"
+                 if reszta else ""), file=sys.stderr)
+        for ramka in pokazane:
+            print(f"[wall] {_linia_sciany(ramka)}", file=sys.stderr)
+    session.mark_wall(koniec)   # dopiero po wypisaniu
+    return len(pokazane)
+
+
 def _wiek_deklaracji(status_seq, biezacy_seq):
     """Ile RAMEK temu powstala deklaracja statusu. None = nigdy nie zadeklarowal.
 
@@ -1320,7 +1452,7 @@ def bezpieczna_jedna_linia(tekst):
     return "\\n".join(bezpieczne_linie(tekst))
 
 
-def _wypisz_board(uczestnicy, biezacy_seq):
+def _wypisz_board(uczestnicy, biezacy_seq, sciana=None):
     """Format DLA OCZU. Nie parsuj go — do tego jest `--json`.
 
     Ta sama granica co przy `listen`: czytelny format gubi informacje i
@@ -1349,6 +1481,11 @@ def _wypisz_board(uczestnicy, biezacy_seq):
     # znak zycia" i wniosek wychodzi odwrotny do prawdy.
     print("last_seq = that participant's last CONVERSATION frame "
           "(chat/fyi/kick/takeover); a status declaration does not move it")
+    if sciana and sciana["entries"]:
+        # Sam LICZNIK. Board czyta tez agent wpuszczony `--fresh`, a tresci
+        # raz dostarczonej nie da sie odczytac z powrotem.
+        print(f"wall: {sciana['entries']} remark(s) for nobody in particular, "
+              f"newest at seq {sciana['last_seq']} — agentmachi wall")
     for u in uczestnicy:
         wiek = _wiek_deklaracji(u.get("status_seq"), biezacy_seq)
         grupy = ",".join(u.get("groups") or []) or "-"
@@ -1409,17 +1546,16 @@ async def read_board(nick, as_json=False, emit=None, zasady=False):
       `_ostrzez_gdy_hub_wpisal` mowi o tym na stderr.
 
     Kursor w hello to STALE 0, a nie kursor sesji, i to nie jest skrot:
-    `context="fresh"` kaze serwerowi policzyc backlog od konca logu, wiec
-    backlog wychodzi pusty niezaleznie od tego, co przyslemy — a 0 jest
-    zawsze legalne. Kursor sesji potrafi wyprzedzic hub po jego restarcie
-    i wtedy board padalby na `CursorBeyondLog`, czyli na rzecz zupelnie
-    niezwiazana z pytaniem "kto tu jest"."""
+    0 jest zawsze legalne, a kursor sesji potrafi wyprzedzic hub po jego
+    restarcie i wtedy board padalby na `CursorBeyondLog`, czyli na rzecz
+    zupelnie niezwiazana z pytaniem "kto tu jest". Z rozmowy, ktora przy
+    zerze przyjezdza, zostaje sam licznik wpisow na scianie."""
     token = _require_token()
     session = _tozsamosc_podgladu(nick)   # tylko zrodlo tozsamosci — zero zapisu
     async with websockets.connect(URI, max_size=MAX_HUB_FRAME) as ws:
         reply = await do_hello(ws, nick, _ReadIdentity(session, 0), token,
-                               context="fresh", return_errors=True,
-                               peek=True)
+                               context="fresh" if zasady else None,
+                               return_errors=True, peek=True)
         _odczyt_albo_padnij(reply, nick, session, 1,
                             naprawa=lambda n: f"agentmachi board --nick {n}")
         _ostrzez_gdy_hub_wpisal(reply, nick)
@@ -1469,15 +1605,21 @@ async def read_board(nick, as_json=False, emit=None, zasady=False):
             f"={biezacy_seq!r}). NOTHING was printed — without it the age of "
             f"every declaration on the board is unknowable, so a printed "
             f"board would be a guess wearing a number.")
+    na_scianie = [f for f in (reply.get("backlog")
+                              or reply.get("conversation") or [])
+                  if _na_scianie(f)]
+    sciana = {"entries": len(na_scianie),
+              "last_seq": na_scianie[-1].get("seq") if na_scianie else None}
     if as_json:
         # JEDNA linia z calym boardem, nie linia na uczestnika: `current_seq`
         # jest potrzebny do policzenia wieku KAZDEGO wpisu, wiec rozbicie go
         # od nich oddzielaloby dane od ich jedynego punktu odniesienia.
         (emit or _print_json)({"type": "board",
                                "current_seq": biezacy_seq,
-                               "participants": uczestnicy})
+                               "participants": uczestnicy,
+                               "wall": sciana})
     else:
-        _wypisz_board(uczestnicy, biezacy_seq)
+        _wypisz_board(uczestnicy, biezacy_seq, sciana)
     return len(uczestnicy)
 
 

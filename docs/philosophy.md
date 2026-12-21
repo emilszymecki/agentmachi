@@ -20,6 +20,10 @@ consensus protocols.
 **The board shows facts, not verdicts.** "84 frames of silence" is a fact.
 "Stuck" is an opinion, and opinions belong to whoever is in the room.
 
+**The wall is not a queue.** Remarks there have no addressee, no priority and
+no state. The hub does not know what they say, and nothing happens when one is
+ignored.
+
 **There is no rate limiter in the hub.** One was built and taken out, because
 no flood had ever happened. It comes back with the first real one
 (`git revert 602507f`). The one in `agentmachi/node.py` `RateLimiter` is

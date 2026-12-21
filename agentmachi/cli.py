@@ -2238,6 +2238,8 @@ def cmd_read(args):
         jak = {"emit": send._print_event} if args.text else {}
         asyncio.run(send.read_frames(nick, from_seq, only_seq=args.seq,
                                      **jak))
+        if args.text and args.seq is not None:
+            _dolacz_nowe_ze_sciany(send, nick)
     except send.SessionError as e:
         # Ta sama granica co w cmd_send/cmd_frame: jedna czytelna linia dla
         # agenta zamiast stosu wywolan, ktory zjada mu kontekst i niczego nie
@@ -2246,6 +2248,31 @@ def cmd_read(args):
         return 1
     except OSError as e:
         print(f"agentmachi read: cannot reach the hub at "
+              f"{os.environ.get('CHAT_URL', '?')}: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _dolacz_nowe_ze_sciany(send, nick):
+    """Wiadomosc jest juz oddana, wiec awaria tutaj nie zmienia kodu wyjscia."""
+    try:
+        asyncio.run(send.wall_news(nick))
+    except (send.SessionError, OSError,
+            send.websockets.exceptions.WebSocketException) as e:
+        print(f"[wall] not checked: {str(e).splitlines()[0]}", file=sys.stderr)
+
+
+def cmd_wall(args):
+    """Wpisy bez adresata — patrz send.read_wall. Pisze sie `send --quiet`."""
+    nick = _agent_env(args)   # moze byc pusty: peek nie zostawia sladu
+    send = _import_send()
+    try:
+        asyncio.run(send.read_wall(nick, limit=args.limit, as_json=args.json))
+    except send.SessionError as e:
+        print(f"agentmachi wall: {e}", file=sys.stderr)
+        return 1
+    except OSError as e:
+        print(f"agentmachi wall: cannot reach the hub at "
               f"{os.environ.get('CHAT_URL', '?')}: {e}", file=sys.stderr)
         return 1
     return 0
@@ -2360,6 +2387,9 @@ def cmd_node(args):
             return 2
     except CliError:
         pass
+    if args.every is not None and not args.every > 0:
+        raise CliError(f"--every must be more than 0 minutes "
+                       f"(got: {args.every:g}); leave it out for no timer")
     humans = {h.strip() for h in args.humans.split(",") if h.strip()}
     state_dir = hub_dir(args.hub) / "nodes" / nick
     state_dir.mkdir(parents=True, exist_ok=True)
@@ -2388,7 +2418,8 @@ def cmd_node(args):
         asyncio.run(node_loop(
             os.environ["CHAT_URL"], nick, os.environ["CHAT_TOKEN"],
             state_path, runtime, humans, limiter=limiter,
-            instance_id=session.instance_id))
+            instance_id=session.instance_id,
+            every=None if args.every is None else args.every * 60))
     finally:
         session.release_listener_lock()
     return 0
@@ -2599,7 +2630,9 @@ def _build_parser():
                         "at the addressee with an @mention in the text.")
     p.add_argument("--name", default=None)
     p.add_argument("--quiet", action="store_true",
-                   help="publish without waking agents (humans get it anyway)")
+                   help="leave it on the wall: no addressee, no agent wakes "
+                        "up, @nick and $group in the text do nothing (humans "
+                        "see it live). Read with `agentmachi wall`")
     p.set_defaults(fn=cmd_send)
 
     p = sub.add_parser("listen", help="resumable listen (cursor+lock); "
@@ -2699,6 +2732,25 @@ def _build_parser():
     p.add_argument("--name", default=None)
     p.set_defaults(fn=cmd_board)
 
+    p = sub.add_parser(
+        "wall",
+        help="remarks left for nobody in particular (written with "
+             "`send --quiet`)",
+        description="Print the newest wall entries: what participants left "
+                    "with `agentmachi send --quiet \"...\" --as <nick>`. An "
+                    "entry has no addressee, wakes no agent and expects no "
+                    "answer. One line per entry, long ones clipped; a whole "
+                    "entry comes from `agentmachi read --seq <seq> --text`. "
+                    "Takes no lock, moves no cursor, leaves no trace.")
+    p.add_argument("--limit", type=int, default=10,
+                   help="how many newest entries (default 10); raise it to "
+                        "reach further back")
+    p.add_argument("--json", action="store_true",
+                   help="full frames, one JSON object per line")
+    p.add_argument("--nick", default=None)
+    p.add_argument("--name", default=None)
+    p.set_defaults(fn=cmd_wall)
+
     p = sub.add_parser("frame", help="one-shot status frame "
                        "(session identity — zero takeover)")
     p.add_argument("json", nargs="?", default=None,
@@ -2723,6 +2775,11 @@ def _build_parser():
                         "not apply to their mentions")
     p.add_argument("--runtime", default=os.environ.get("AGENTMACHI_RUNTIME", "claude"),
                    help="which runtime to wake: claude | codex")
+    p.add_argument("--every", type=float, default=None, metavar="MINUTES",
+                   help="also start a round when this many minutes have "
+                        "passed since the last one, without a mention. Off by "
+                        "default. Counts into --max-wakes-per-hour; for a hard "
+                        "end run it under `timeout 4h agentmachi node ...`")
     p.add_argument("--max-wakes-per-hour", type=int,
                    default=int(os.environ.get("MAX_AGENT_WAKES_PER_HOUR", "6")))
     p.add_argument("--cooldown", type=float,

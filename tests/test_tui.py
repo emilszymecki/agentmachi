@@ -35,7 +35,14 @@ def test_parse_kick():
                                                  "target": "worker3"}
 
 
+def test_parse_wall():
+    """Tresc idzie jak chat, tylko typem bez adresata — `@` w srodku tez."""
+    assert parse_user_input("/wall @beta dziwne\nto") == {
+        "type": "fyi", "text": "@beta dziwne\nto"}
+
+
 @pytest.mark.parametrize("bad", [
+    "/wall", "/wall   ", "/walla x",
     "", "   ", "/nieznana cokolwiek", "/groups", "/groups nick",
     "/groups nick a,,b",
     # kick bez celu albo z nadmiarem argumentow: lepiej odmowic niz

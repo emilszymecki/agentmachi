@@ -203,6 +203,12 @@ def parse_user_input(value):
         if text.split() != ["/reset-cursor"]:
             raise TuiError("usage: /reset-cursor (no arguments)")
         return {"type": "local", "action": "reset-cursor"}
+    if text.split()[0] == "/wall":
+        tresc = text[len("/wall"):].strip()
+        if not tresc:
+            raise TuiError("usage: /wall <text> — a remark for nobody in "
+                           "particular; wakes no agent")
+        return {"type": "fyi", "text": tresc}
     if text.startswith("/kick"):
         # Wyrzucenie uczestnika. Uprawnienie (human albo grupa admin)
         # egzekwuje serwer, ale nie udajemy tu, ze to zwykla komenda.
@@ -211,8 +217,9 @@ def parse_user_input(value):
             raise TuiError("usage: /kick <nick>")
         return {"type": "kick", "target": parts[1]}
     if not text.startswith("/groups"):
-        raise TuiError("unknown command; available: /groups <nick> <g1,g2>, "
-                       "/kick <nick>, /stop, /kill <room>, /reset-cursor")
+        raise TuiError("unknown command; available: /wall <text>, "
+                       "/groups <nick> <g1,g2>, /kick <nick>, /stop, "
+                       "/kill <room>, /reset-cursor")
     parts = text.split(maxsplit=2)
     if len(parts) != 3 or parts[0] != "/groups":
         raise TuiError("usage: /groups <nick> <g1,g2>; '-' removes all")
@@ -658,7 +665,7 @@ class AgentmachiApp(App):
                               auto_scroll=True)
                 yield MessageInput(
                     id="message-input",
-                    placeholder="message or /stop /kick /groups — "
+                    placeholder="message or /wall /stop /kick /groups — "
                                 "Enter sends, Shift+Enter = new line, "
                                 "arrows = history, Ctrl+Q quits")
             with VerticalScroll(id="participants-panel", classes="panel"):
@@ -695,6 +702,11 @@ class AgentmachiApp(App):
         line.append(str(message))
         self.history.append((sender, str(message)))
         self.query_one("#chat-log", RichLog).write(line)
+
+    def _log_wall(self, sender, text):
+        """Wpis na scianie: ten sam log co rozmowa, ale widac, ze nikt nie
+        zostal zawolany i nikt nie ma na co odpowiadac."""
+        self._log(f"{sender} (wall)", text, style="dim cyan")
 
     def _render_participants(self):
         """Lista jak online-lista czatu: TYLKO podlaczeni (presence ==
@@ -800,8 +812,10 @@ class AgentmachiApp(App):
                       style="bold red")
             return
         kind = frame.get("type")
-        if kind in {"chat", "fyi"}:
+        if kind == "chat":
             self._log(frame.get("from", "?"), frame.get("text", ""))
+        elif kind == "fyi":
+            self._log_wall(frame.get("from", "?"), frame.get("text", ""))
         elif kind == "hello":
             nick = frame.get("from")
             if isinstance(nick, str) and nick:
@@ -1057,6 +1071,8 @@ class AgentmachiApp(App):
                 self._log("client",
                           "(no mention — agents will not get this; "
                           "use @nick, $group or @all)", style="dim")
+        elif frame["type"] == "fyi":
+            self._log_wall(self.adapter.identity.nick, frame["text"])
         elif frame["type"] == "membership_set":
             groups = ",".join(frame["groups"]) or "—"
             self._log("client", f"sent groups {frame['target']} = {groups}",

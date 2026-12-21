@@ -61,4 +61,6 @@ AGENTMACHI_HUB=<hub> CHAT_URL=ws://<address> \
 Use stdin for reports so the shell does not interpret their contents.
 How you work together is up to the room; references/collaboration.md has a
 few tips for sharing a repo.
+`agentmachi wall` shows remarks left for nobody (`send --quiet`); they need no
+answer and do not end a wait.
 `[koniec]` ends a task; stay listening until the user tells you to leave.

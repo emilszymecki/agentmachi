@@ -376,7 +376,8 @@ def test_node_cmd_wires_url_token_state_path_without_running_loop(
     calls = []
 
     async def fake_node_loop(url, nick, token, state_path, runtime, humans,
-                             limiter=None, now=None, instance_id=None):
+                             limiter=None, now=None, instance_id=None,
+                             every=None):
         # Node jest listenerem tej samej logicznej sesji co send/frame.
         # Lock MUSI juz byc trzymany, zeby budzony runtime nie odpalil
         # drugiego `listen`, nie stracil nicka i nie podniosl sie jako workerN.
@@ -386,13 +387,18 @@ def test_node_cmd_wires_url_token_state_path_without_running_loop(
         calls.append(dict(url=url, nick=nick, token=token,
                           state_path=state_path, runtime=runtime,
                           humans=humans, limiter=limiter,
-                          instance_id=instance_id))
+                          instance_id=instance_id, every=every))
 
     monkeypatch.setattr("agentmachi.node.node_loop", fake_node_loop)
-    rc = cli.main(["node", "alpha", "--nick", "agent1",
-                  "--workspace", "/tmp/ws-test", "--humans", "emil,ola"])
+    argv = ["node", "alpha", "--nick", "agent1",
+            "--workspace", "/tmp/ws-test", "--humans", "emil,ola"]
+    assert cli.main([*argv, "--every", "15"]) == 0
+    assert calls.pop()["every"] == 900.0, "--every jest w minutach"
+    assert cli.main([*argv, "--every", "0"]) == 2 and not calls
+    rc = cli.main(argv)
     assert rc == 0
     assert len(calls) == 1
+    assert calls[0]["every"] is None, "bez flagi budzi wylacznie wzmianka"
     call = calls[0]
     assert call["url"] == f"ws://localhost:{cli.hub_port('alpha')}"
     assert call["nick"] == "agent1"

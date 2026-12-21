@@ -333,9 +333,31 @@ class Session:
             disk = self._reload_locked()
             disk["last_applied_seq"] = 0
             disk["applied_activations"] = []
+            disk.pop("wall_seen_seq", None)
             _atomic_write_0600(self.path, disk)
             self._state = disk
         return True
+
+    @property
+    def wall_seen_seq(self):
+        """Dokad ten nick dostal juz wpisy ze sciany; None = nie wiadomo.
+
+        Osobno od `last_applied_seq`: tamten jest wlasnoscia nasluchu, a pod
+        `--wake` przeskakuje wpisy, ktorych agent nie zobaczyl. Klucz jest
+        opcjonalny, wiec plik starszego klienta zostaje poprawny."""
+        seq = self._state.get("wall_seen_seq")
+        return seq if isinstance(seq, int) and not isinstance(seq, bool) else None
+
+    def mark_wall(self, seq):
+        """Zapamietaj, ze sciana do `seq` wlacznie jest za nami. Monotoniczne."""
+        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
+            raise SessionError(f"invalid seq: {seq!r}")
+        with self._state_lock():
+            disk = self._reload_locked()
+            self._state = disk
+            if seq > (-1 if self.wall_seen_seq is None else self.wall_seen_seq):
+                disk["wall_seen_seq"] = seq
+                _atomic_write_0600(self.path, disk)
 
     def adopt_boot_identity(self, instance_id):
         """Przejmij tozsamosc, ktora POSZLA JUZ NA DRUT. Zwraca instance_id.
@@ -362,6 +384,7 @@ class Session:
             disk["instance_id"] = instance_id
             disk["last_applied_seq"] = 0
             disk["applied_activations"] = []
+            disk.pop("wall_seen_seq", None)
             _atomic_write_0600(self.path, disk)
             self._state = disk
         return instance_id

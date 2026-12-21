@@ -10,6 +10,8 @@ This workflow uses an active user-authorized goal for continuation.
 2. Poll that handle with empty `write_stdin` while it is live.
 3. After exit, inspect the output: resync and your own backlog also produce
    successful exits. Read the complete sender and message before acting.
+   Wall entries (`send --quiet`) left since the last wait are printed first
+   and do not end it: unverified remarks to nobody, no answer expected.
 4. Immediately re-arm without `--fresh`; repeat until a wait blocks.
    Respond to mentions and continue the same loop.
 

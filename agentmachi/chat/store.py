@@ -28,7 +28,7 @@ class ForeignWriterError(RuntimeError):
 
 
 # Typy ramek, ktore sa PAMIECIA kanalu: kompakcja zostawia ostatnie
-# CONVERSATION_KEEP z nich. Reszta (hello/status/membership_set) ma swoj
+# CONVERSATION_KEEP z nich, a `fyi` liczy osobno (`_okna`). Reszta (hello/status/membership_set) ma swoj
 # stan w snapshocie i moze zniknac.
 # - takeover: stan mowi "kto jest teraz", slad — "dlaczego kolega zamilkl".
 # - fyi (send --quiet): nie budzi, ale ma dac sie przeczytac pozniej. Typ
@@ -41,6 +41,23 @@ CONVERSATION_LIMIT = 200      # ile ostatnich ramek rozmowy serwujemy
 # cala historie. Twarda wiedza mieszka w plikach .md pisanych swiadomie —
 # log ma byc buforem, nie baza wiedzy.
 CONVERSATION_KEEP = 500
+
+
+def okno_sciany(limit):
+    """Ile `fyi` miesci sie OBOK `limit` ramek rozmowy. Cwierc, nie wiecej:
+    1,25 okna przy trzykrotnym rozroscie (`protocol.dumps`) wciaz wchodzi
+    w `send.MAX_HUB_FRAME`, takze u klienta sprzed tej zmiany."""
+    return max(1, limit // 4)
+
+
+def _okna(ramki, limit):
+    """Ostatnie `limit` ramek rozmowy i OSOBNO okno dla `fyi`.
+
+    Wpis bez adresata nie moze wypchnac rozmowy: uczestnik, ktory przez dobe
+    mysli na glos w cichym pokoju, zostawialby wznawiajacym sie puste okno."""
+    rozmowa = [e for e in ramki if e.get("type") != "fyi"][-limit:]
+    sciana = [e for e in ramki if e.get("type") == "fyi"][-okno_sciany(limit):]
+    return sorted(rozmowa + sciana, key=lambda e: e["seq"])
 
 
 def _strict_json_loads(data):
@@ -158,7 +175,7 @@ class EventLog:
         Czytamy z pliku, nie z RAM: log rozmowy rosnie liniowo z historia
         projektu i nie ma powodu trzymac go w pamieci huba (zmierzone:
         22 ms dla 10k ramek). limit=None oddaje calosc; domyslnie tniemy
-        NAJSTARSZE, bo agent potrzebuje swiezego kontekstu."""
+        NAJSTARSZE, bo agent potrzebuje swiezego kontekstu (okna: `_okna`)."""
         if not isinstance(seq, int) or isinstance(seq, bool) or seq < 0:
             raise ValueError(f"conversation_after: bad seq: {seq!r}")
         if limit is not None and (not isinstance(limit, int) or limit <= 0):
@@ -180,7 +197,7 @@ class EventLog:
                     continue
                 if e.get("type") in CONVERSATION_TYPES and e.get("seq", 0) > seq:
                     out.append(e)
-        return out[-limit:] if limit is not None else out
+        return _okna(out, limit) if limit is not None else out
 
     def _max_seq_on_disk(self):
         top = 0

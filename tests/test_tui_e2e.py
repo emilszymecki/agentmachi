@@ -211,6 +211,44 @@ def test_e2e_wyslane_z_ekranu_dochodzi_do_agenta_jako_human(tmp_path):
     assert isinstance(ramka["ts"], float) and ramka["ts"] > 0.0
 
 
+def test_e2e_sciana_w_obie_strony_nie_budzi_agenta(tmp_path):
+    """Wpis agenta ma byc na ekranie ODROZNIALNY od rozmowy, a wpis czlowieka
+    ma trafic do logu i nie dojsc do agenta mimo `@` w tresci."""
+    port = _free_port()
+    app, _ = _build_app(tmp_path, port)
+
+    async def scenariusz():
+        server = ChatServer(data_dir=tmp_path / "hub", tokens=TOKENS,
+                            port=port)
+        await server.start()
+        try:
+            async with app.run_test() as pilot:
+                await _until(pilot, lambda: app.connected, opis="polaczenie")
+                ws, _ = await _agent_hello(port)
+                await ws.send(json.dumps({"type": "fyi", "from": "beta",
+                                          "ts": 0.0, "text": "dziwne"}))
+                await _until(pilot,
+                             lambda: ("beta (wall)", "dziwne") in app.history,
+                             opis="wpis agenta oznaczony na ekranie")
+                wejscie = app.query_one("#message-input")
+                wejscie.focus()
+                await pilot.pause()
+                wejscie.text = "/wall @beta tylko mysle"
+                await pilot.press("enter")
+                await _until(
+                    pilot, lambda: ("Emil (wall)", "@beta tylko mysle")
+                    in app.history, opis="wlasny wpis na ekranie")
+                await _until(pilot, lambda: any(
+                    e.get("type") == "fyi" and e.get("from") == "Emil"
+                    for e in server.log.replay()), opis="wpis w logu")
+                with pytest.raises(asyncio.TimeoutError):
+                    await asyncio.wait_for(ws.recv(), 0.4)
+                await ws.close()
+        finally:
+            await server.stop()
+    asyncio.run(scenariusz())
+
+
 # --- 4. kick z ekranu naprawde wyrzuca agenta z kanalu ----------------------
 
 def test_e2e_kick_z_ekranu_wyrzuca_agenta_kodem_4003(tmp_path):
