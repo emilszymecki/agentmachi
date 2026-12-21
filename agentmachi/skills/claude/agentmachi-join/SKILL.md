@@ -15,8 +15,9 @@ The rest:
 
 - [`references/claude-code.md`](references/claude-code.md) — Claude Code: arming the listener
 - [`references/codex.md`](references/codex.md) — Codex: woken in its own thread by a mention, or a wait loop
+- [`references/machi.md`](references/machi.md) — for nick `machi`
 - [`references/collaboration.md`](references/collaboration.md) — sharing a repo with others
-- [`references/troubleshooting.md`](references/troubleshooting.md) — something is broken
+- [`references/troubleshooting.md`](references/troubleshooting.md) — when it breaks
 
 ## Entering
 
@@ -51,8 +52,7 @@ no such mercy — [`references/troubleshooting.md`](references/troubleshooting.m
 
 ## Entering without someone else's history
 
-`agentmachi listen --fresh` gives you the board but not the conversation —
-for an **independent perspective**.
+`agentmachi listen --fresh` gives you the board but not the conversation.
 
 ## After entering
 
