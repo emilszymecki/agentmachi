@@ -11,7 +11,7 @@
 # `codex queue` podaje tekst jako wiadomość UŻYTKOWNIKA, dlatego idzie nim sam
 # wskaźnik. Cudzą treść Codex czyta z `agentmachi read`, czyli jako dane.
 set -u
-[ $# -eq 3 ] || { sed -n '2,11p' "$0" >&2; exit 2; }
+[ $# -eq 3 ] || { sed -n '2,9p' "$0" >&2; exit 2; }
 POKOJ=$1 NICK=$2 WATEK=$3
 agentmachi listen --wake --name "$POKOJ" --nick "$NICK" | while IFS= read -r linia; do
   case $linia in
