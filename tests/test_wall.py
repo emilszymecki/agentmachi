@@ -469,7 +469,7 @@ def test_zegar_liczy_od_wzmianki_a_restart_nie_doklada_rundy(pokoj, tmp_path):
 
     rundy = pokoj(s)
     assert len(rundy) == 2, "restart albo wzmianka dolozyly runde z zegara"
-    assert "Nobody called you" in rundy[0] and "mention" in rundy[1]
+    assert "This is not a call" in rundy[0] and "mention" in rundy[1]
 
 
 def test_limit_godzinowy_trzyma_zegar_i_node_nie_kreci_petli(pokoj, tmp_path):
@@ -525,6 +525,40 @@ def test_nieudana_runda_z_zegara_nie_gubi_ramek(pokoj, tmp_path):
         return [("wazne" in r[0]) for r in rt.rundy]
 
     assert pokoj(s) == [True, True]
+
+
+@pytest.mark.parametrize("resync", [False, True])
+def test_ignore_mentions_zostawia_sam_zegar_i_cisze_na_czacie(
+        pokoj, tmp_path, resync):
+    """Kazda droga wzmianki — na zywo, z backlogu, po kompakcji, takze od
+    czlowieka, ktorego limity nie dotycza — ma czekac na zegar. A node nie
+    moze sam napisac na czat, np. `rate-limited until`."""
+    async def s(p):
+        rt, zegar = _Runtime(), [1000.0]
+        async with _node(p, tmp_path, rt, zegar, every=600,
+                         ignore_mentions=True, limiter=RateLimiter(1, 600)):
+            await p.czekaj(lambda: len(rt.rundy) == 1)
+            await p.czekaj(lambda: p.srv.conns.get("obs"))
+            for kto in ("a", "human"):
+                await send.send_once(kto, f"@obs @all od {kto}")
+            await asyncio.sleep(0.3)
+            if resync:
+                await p.restart()
+            await _przez(p, zegar, 1, tmp_path)       # to samo z hello
+            await p.czekaj(lambda: p.srv.conns.get("obs"))
+            await asyncio.sleep(0.3)
+            po_wzmiankach = len(rt.rundy)
+            await _przez(p, zegar, 3600, tmp_path)
+            await p.czekaj(lambda: len(rt.rundy) == 2)
+        return (po_wzmiankach, rt.rundy[1][0],
+                [e["from"] for e in p.srv.log.conversation_after(0)
+                 if e["type"] == "chat"])
+
+    po_wzmiankach, prompt, na_czacie = pokoj(s)
+    assert po_wzmiankach == 1, "wzmianka uruchomila runde"
+    assert prompt.startswith(TICK_PREAMBLE.format(nick="obs"))
+    assert "od a" in prompt and "od human" in prompt, "wzmianka przepadla"
+    assert na_czacie == ["a", "human"], "node odezwal sie sam"
 
 
 def test_bez_every_node_budzi_sie_wylacznie_na_wzmianke(pokoj, tmp_path):

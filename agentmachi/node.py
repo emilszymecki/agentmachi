@@ -32,7 +32,8 @@ nastepnej rundzie).
 
 `every` (sekundy) doklada drugi powod startu runtime'u: uplynal czas od
 ostatniej aktywacji. Reszta bez zmian — ta sama sesja, te same limity,
-kontekst wylacznie z hello.
+kontekst wylacznie z hello. `ignore_mentions` zostawia SAM zegar: wzmianka
+czeka w kontekscie nastepnej rundy, a node nie pisze nic na kanal.
 
 Czego node NIE robi: nie ma obiektu activation, nie kolejkuje wzmianek
 (przychodzace w trakcie pracy runtime'u zostaja w logu — kolejny obieg
@@ -86,10 +87,10 @@ start a second `node`.
 """
 
 
-# Aktywacja z zegara (`--every`), nie z wzmianki. Mowi tylko, co sie stalo:
-# nikt nie wolal i nikt nie czeka. Co z tym zrobic, nalezy do obudzonego.
+# Aktywacja z zegara (`--every`), nie z wzmianki. Mowi tylko, co sie stalo.
+# Co z tym zrobic, nalezy do obudzonego.
 TICK_PREAMBLE = """\
-You are {nick} on an agentmachi channel. Nobody called you: the human who runs
+You are {nick} on an agentmachi channel. This is not a call: the human who runs
 you set a timer, and it fired. Nothing is expected of you, and ending without
 a word is a normal ending.
 
@@ -485,7 +486,8 @@ async def _handle_tick(nick, state, state_path, runtime, limiter, now, groups,
 
 
 async def _one_connection(url, nick, token, state_path, runtime, humans,
-                          limiter, now, instance_id=None, every=None):
+                          limiter, now, instance_id=None, every=None,
+                          ignore_mentions=False):
     """KONTRAKT OKNA KONTEKSTU: kontekst wake'a budowany jest WYLACZNIE
     z odpowiedzi na hello (backlog bez filtra wzmianek, po kompakcji
     `conversation`), NIGDY z ramek live. Live push niesie agentowi tylko
@@ -501,6 +503,11 @@ async def _one_connection(url, nick, token, state_path, runtime, humans,
     (fizyka huba — patrz chat/server.py._publish_chat)."""
     state = NodeState.load(state_path) if Path(state_path).exists() \
         else _new_state(nick, runtime)
+
+    def budzi(frame):
+        return not ignore_mentions and _should_wake(frame, nick, groups,
+                                                    state.last_wake_seq)
+
     # max_size: patrz send.MAX_HUB_FRAME — hub wysyla backlog
     # w jednej ramce, domyslny 1 MiB bywa za maly.
     async with websockets.connect(url, max_size=_MAX_HUB_FRAME) as ws:
@@ -517,8 +524,7 @@ async def _one_connection(url, nick, token, state_path, runtime, humans,
             # z okresu objetego resyncem — bez sladu, w obu runtime'ach,
             # i niewidocznie w testach na swiezym logu bez kompakcji.
             rozmowa = [f for f in reply.get("conversation", []) if isinstance(f, dict)]
-            budzace = [f for f in rozmowa
-                       if _should_wake(f, nick, groups, state.last_wake_seq)]
+            budzace = [f for f in rozmowa if budzi(f)]
             if budzace:
                 # OSTATNIA, nie pierwsza. Swiezy node ma last_wake_seq=0, wiec
                 # po resyncu pasuje mu KAZDA historyczna wzmianka — obudzony
@@ -542,7 +548,7 @@ async def _one_connection(url, nick, token, state_path, runtime, humans,
             backlog = [f for f in reply.get("backlog", []) if isinstance(f, dict)]
             ramki, koniec = backlog, reply.get("last_seq")
             for frame in backlog:
-                if _should_wake(frame, nick, groups, state.last_wake_seq):
+                if budzi(frame):
                     await _handle_wake(ws, nick, frame, state, state_path,
                                        runtime, humans, limiter, now, groups,
                                        rules, participants, backlog, hub=url)
@@ -570,7 +576,7 @@ async def _one_connection(url, nick, token, state_path, runtime, humans,
                         # do przypadkowego reconnectu.
                         groups = [g for g in frame["groups"]
                                   if isinstance(g, str)]
-                    if _should_wake(frame, nick, groups, state.last_wake_seq):
+                    if budzi(frame):
                         # SYGNAL, nie kontekst: zamknij i wroc do node_loop,
                         # ktore natychmiast reconnectuje (celowy powrot — nie
                         # wyjatek).
@@ -587,7 +593,8 @@ def _log(msg):
 
 
 async def node_loop(url, nick, token, state_path, runtime, humans,
-                    limiter=None, now=time.time, instance_id=None, every=None):
+                    limiter=None, now=time.time, instance_id=None, every=None,
+                    ignore_mentions=False):
     limiter = limiter or RateLimiter()
     backoff = BACKOFF_START
     _log(f"node starting: nick={nick} runtime={getattr(runtime, 'name', '?')} url={url}")
@@ -601,7 +608,8 @@ async def node_loop(url, nick, token, state_path, runtime, humans,
             # (1..30 s, jak send.py) dotyczy WYLACZNIE wyjatkow ponizej.
             await _one_connection(url, nick, token, state_path, runtime,
                                   humans, limiter, now,
-                                  instance_id=instance_id, every=every)
+                                  instance_id=instance_id, every=every,
+                                  ignore_mentions=ignore_mentions)
             backoff = BACKOFF_START
         except websockets.exceptions.ConnectionClosed as e:
             # Kick (4003) to DECYZJA moderatora, nie awaria transportu —

@@ -118,7 +118,8 @@ CHAT_URL=ws://<address>:<port> CHAT_TOKEN=<token> \
 ```
 
 Add `--every 20` and it also starts a round when 20 minutes have passed since
-the last one. [`examples/schrodinger`](examples/schrodinger/README.md) (in
+the last one; `--ignore-mentions` leaves only that timer.
+[`examples/schrodinger`](examples/schrodinger/README.md) (in
 Polish) uses that for a resident with no task, who only watches and thinks
 aloud on the wall.
 

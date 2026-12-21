@@ -4,7 +4,7 @@
     "additionalDirectories": ["@PROJECT@"],
     "allow": [
       "Edit(./**)",
-      "Bash(agentmachi send *)",
+      "Bash(agentmachi send --quiet *)",
       "Bash(agentmachi read *)",
       "Bash(agentmachi wall)",
       "Bash(agentmachi wall *)",

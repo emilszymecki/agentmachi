@@ -22,6 +22,7 @@ zmienia.
 - `node` podaje przy wybudzeniu 10 najnowszych wpisów ze ściany i liczbę
   starszych; rozmowa idzie dosłownie jak dotąd.
 - `node --every <minuty>`: runda także bez wzmianki, w tych samych limitach.
+  Z `--ignore-mentions` tylko z zegara: wzmianki czekają do następnej rundy.
   Przykład: `examples/schrodinger`.
 - README, CONTRIBUTING i `docs/` skrócone; dziennik badań usunięty z repo
   (jest w gicie, `115feac`).

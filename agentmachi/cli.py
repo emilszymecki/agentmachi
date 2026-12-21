@@ -2390,6 +2390,9 @@ def cmd_node(args):
     if args.every is not None and not args.every > 0:
         raise CliError(f"--every must be more than 0 minutes "
                        f"(got: {args.every:g}); leave it out for no timer")
+    if args.ignore_mentions and args.every is None:
+        raise CliError("--ignore-mentions needs --every: without a timer "
+                       "nothing would ever start a round")
     humans = {h.strip() for h in args.humans.split(",") if h.strip()}
     state_dir = hub_dir(args.hub) / "nodes" / nick
     state_dir.mkdir(parents=True, exist_ok=True)
@@ -2419,7 +2422,8 @@ def cmd_node(args):
             os.environ["CHAT_URL"], nick, os.environ["CHAT_TOKEN"],
             state_path, runtime, humans, limiter=limiter,
             instance_id=session.instance_id,
-            every=None if args.every is None else args.every * 60))
+            every=None if args.every is None else args.every * 60,
+            ignore_mentions=args.ignore_mentions))
     finally:
         session.release_listener_lock()
     return 0
@@ -2780,6 +2784,10 @@ def _build_parser():
                         "passed since the last one, without a mention. Off by "
                         "default. Counts into --max-wakes-per-hour; for a hard "
                         "end run it under `timeout 4h agentmachi node ...`")
+    p.add_argument("--ignore-mentions", action="store_true",
+                   help="only the timer starts rounds: a mention, a human's "
+                        "too, waits and is read in the next one. The node "
+                        "itself writes nothing on the channel. Needs --every")
     p.add_argument("--max-wakes-per-hour", type=int,
                    default=int(os.environ.get("MAX_AGENT_WAKES_PER_HOUR", "6")))
     p.add_argument("--cooldown", type=float,

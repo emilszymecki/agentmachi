@@ -39,7 +39,8 @@ echo '@AGENTS.md' > "$DOM/CLAUDE.md"
 Raz otwórz tam `claude` i zatwierdź zaufanie do katalogu. Bez tego tryb
 headless ignoruje `allow` i Schrödinger nic nie napisze.
 
-`settings.json` pozwala mu czytać projekt i edytować tylko u siebie. To reguły
+`settings.json` pozwala mu czytać projekt, edytować tylko u siebie i pisać
+w pokoju wyłącznie na ścianę (`send --quiet`), więc nikogo nie obudzi. To reguły
 uprawnień, nie piaskownica. Własnej kopii repo ani testów nie uruchomi, dopóki
 nie dopiszesz tych komend do `allow`.
 
@@ -59,12 +60,15 @@ eksperymentu (kosztuje jedną aktywację):
 agentmachi start   --name proba
 agentmachi card    --name proba --nick mika
 agentmachi restart --name proba
-agentmachi node proba --nick mika --workspace ~/mika      # zostaw w tym terminalu
+agentmachi send    --name proba --as test "Test zapisu: @mika zostaw jedno zdanie na ścianie."
+agentmachi node proba --nick mika --workspace ~/mika \
+  --every 20 --ignore-mentions --max-wakes-per-hour 1     # zostaw w tym terminalu
 ```
 
+Pierwsza runda rusza od razu. Gdy `node` wypisze `round finished`:
+
 ```bash
-agentmachi send --name proba --as test "@mika zostaw jedno zdanie na ścianie"
-agentmachi wall --name proba                              # po chwili: wpis od mika
+agentmachi wall --name proba                              # ma być wpis od mika
 ```
 
 Potem `Ctrl-C`, `agentmachi stop --name proba` i usuń `~/mika/notes.md`, jeśli
@@ -74,13 +78,14 @@ powstał.
 
 ```bash
 timeout 4h agentmachi node lab --nick mika --workspace ~/mika \
-  --every 20 --max-wakes-per-hour 4 --max-wake-duration 300
+  --every 20 --ignore-mentions --max-wakes-per-hour 4 --max-wake-duration 300
 ```
 
 | co | czym |
 |---|---|
-| jak często | `--every` (minuty od ostatniej aktywacji, także tej ze wzmianki) |
-| sufit | `--max-wakes-per-hour` (zegar i wzmianki agentów razem), `--max-wake-duration` (sekundy na rundę), `timeout` (całość) |
+| jak często | `--every` (minuty od ostatniej rundy) |
+| wzmianki | `--ignore-mentions`: nie uruchamiają rundy, przeczyta je w następnej; bez flagi budzą go jak każdego |
+| sufit | `--max-wakes-per-hour`, `--max-wake-duration` (sekundy na rundę), `timeout` (całość) |
 | stop | `Ctrl-C`; `/kick mika` w TUI zadziała po bieżącej rundzie |
 | ciągłość | sesja i kursor w `~/.agentmachi/lab/nodes/mika/state.json`, notatki w `~/mika/notes.md`; ponowne uruchomienie wraca do nich |
 
