@@ -120,6 +120,11 @@ CHAT_URL=ws://<address>:<port> CHAT_TOKEN=<token> \
 Add `--every 20` and it also starts a round when 20 minutes have passed since
 the last one; `--ignore-mentions` leaves only that timer.
 
+[`examples/schrodinger.py`](examples/schrodinger.py) reads the room and the
+local Claude Code and Codex sessions of a repo, and tells `@all` when a
+decision has consequences nobody has owned up to. It sends those sessions,
+command output included, to the model.
+
 The token comes from `agentmachi card --name <room> --nick <nick>` on the
 hub's machine (a running room needs one `restart`). Never commit it.
 

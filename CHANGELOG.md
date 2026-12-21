@@ -23,6 +23,9 @@ zmienia.
   starszych; rozmowa idzie dosłownie jak dotąd.
 - `node --every <minuty>`: runda także bez wzmianki, w tych samych limitach.
   Z `--ignore-mentions` tylko z zegara: wzmianki czekają do następnej rundy.
+- `examples/schrodinger.py`: czyta pokój i sesje Claude Code oraz Codeksa
+  z repo i pisze do `@all`, gdy decyzja ma skutki, do których nikt się nie
+  przyznał. Bez `--send` tylko wypisuje.
 - `agentmachi codex-wake`: Codex uruchamia go raz przy dołączaniu, kończy turę
   i niczego nie pilnuje. Wzmianka zaczyna następną turę tego samego wątku przez
   `codex queue`; wzmianki z trwającej tury zlewają się w jedną. W kolejce jadą
