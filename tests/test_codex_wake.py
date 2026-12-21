@@ -357,6 +357,83 @@ def test_limit_wstrzymuje_agentow_nie_czlowieka_i_nic_nie_gubi(pokoj):
     pokoj(s)
 
 
+def _goly_mostek(limit):
+    m = codex_wake.Mostek(send, "codex", W1, 0, "agentmachi read",
+                          RateLimiter(limit, 0))
+    m.linia(json.dumps({"type": "session_metadata"}))
+    return m
+
+
+def _wzmianka(m, seq, od="w1"):
+    m.linia(json.dumps({"type": "chat", "from": od, "seq": seq,
+                        "text": "@codex"}))
+
+
+@pytest.mark.parametrize("od", ["w1", "human"])
+def test_niepotwierdzony_wpis_liczy_sie_do_limitu(pokoj, monkeypatch, od):
+    """Codex zapisal wpis, ale odpowiedzial inaczej niz znamy: ponawianie nie
+    moze krecic platnych tur ponad limit."""
+    async def s(p):
+        proby = []
+
+        def nieznana(watek, tekst):
+            proby.append(tekst)
+            raise codex_wake.NieWiadomo("unexpected answer")
+        monkeypatch.setattr(codex_wake, "dopisz", nieznana)
+        m = _goly_mostek(3)
+        _wzmianka(m, 1, od)
+        for minuta in range(50):
+            try:
+                m.obudz(60.0 * minuta)
+            except OSError:
+                pass
+        assert len(proby) == 3 and _sesja(p).codex_wake["czeka"] == [1]
+    pokoj(s)
+
+
+def test_pewna_porazka_nie_zuzywa_limitu(pokoj, monkeypatch):
+    async def s(p):
+        def odmowa(watek, tekst):
+            raise OSError("no")
+        with monkeypatch.context() as mp:
+            mp.setattr(codex_wake, "dopisz", odmowa)
+            m = _goly_mostek(1)
+            _wzmianka(m, 1, "human")
+            for _ in range(5):
+                with pytest.raises(OSError):
+                    m.obudz(0.0)
+        stan = _sesja(p).codex_wake
+        assert (stan["czeka"], stan["pilne"], stan["tury"]) == ([1], [1], [])
+        assert m.obudz(1.0) is None and p.codex.tura() == [1]
+    pokoj(s)
+
+
+def test_zmiana_watku_przy_awarii_app_servera_nie_gubi(pokoj, monkeypatch):
+    async def s(p):
+        m = _goly_mostek(20)
+        _sesja(p).update_codex_wake(lambda stan: stan.update(
+            wpis={"id": "x", "seq": [5], "watek": "stary"}))
+        monkeypatch.setattr(codex_wake, "_zapytaj", lambda *a: None)
+        m.obudz(0.0)
+        assert [_numery(w) for w in p.codex.dopisane()] == [[5]]
+    pokoj(s)
+
+
+def test_nieudany_ps_nie_konczy_mostka(monkeypatch):
+    import subprocess
+    kroki = [subprocess.TimeoutExpired("ps", 30), (1, "codex"), None]
+
+    def proces(pid):
+        k = kroki.pop(0)
+        if isinstance(k, Exception):
+            raise k
+        return k
+    monkeypatch.setattr(codex_wake, "_proces", proces)
+    monkeypatch.setattr(codex_wake, "CO_ILE_PATRZ", 0)
+    asyncio.run(codex_wake._pilnuj_codeksa(os.getpid(), W1))
+    assert kroki == []
+
+
 def test_wstrzymana_wzmianka_budzi_sama_gdy_okno_sie_zwolni(pokoj):
     limiter = RateLimiter(1, 0)
     limiter._window = 1.5

@@ -82,16 +82,24 @@ def znajdz_codeksa():
 
 # --- kolejka Codeksa --------------------------------------------------------
 
+class NieWiadomo(OSError):
+    """`codex queue` mogl zapisac wpis, ale tego nie potwierdzil."""
+
+
 def dopisz(watek, tekst):
     """Dopisz wpis; zwraca jego id. Brak id to brak dowodu, ze wpis powstal:
     wyjatek, a numery zostaja u nas."""
-    r = _uruchom(["codex", "queue", "--thread", watek, "--message", tekst])
+    try:
+        r = _uruchom(["codex", "queue", "--thread", watek, "--message",
+                      tekst])
+    except subprocess.TimeoutExpired as e:
+        raise NieWiadomo(str(e)) from e
     if r.returncode:
         raise OSError((r.stderr.strip() or f"exit code {r.returncode}")
                       .splitlines()[-1])
     slowa = r.stdout.split()
     if slowa[:2] != ["Queued", "message"] or len(slowa) < 3:
-        raise OSError(f"unexpected answer from codex queue: {r.stdout!r}")
+        raise NieWiadomo(f"unexpected answer from codex queue: {r.stdout!r}")
     return slowa[2]
 
 
@@ -143,8 +151,11 @@ def _zegar(p, sekundy=30):
 
 
 def czeka_w_kolejce(watek, wpis):
+    """None = nie udalo sie zapytac."""
     wynik = _zapytaj("thread/queue/list", {"threadId": watek})
-    return isinstance(wynik, dict) and any(
+    if not isinstance(wynik, dict):
+        return None
+    return any(
         isinstance(w, dict) and w.get("id") == wpis
         for w in wynik.get("data") or [])
 
@@ -256,6 +267,10 @@ class Mostek:
         if not nowe and not inny_watek:
             return None
         trwa = bool(stary) and czeka_w_kolejce(stary["watek"], stary["id"])
+        if trwa is None:
+            # Do porzuconego watku nikt juz nie zajrzy: lepiej podac numery
+            # drugi raz niz je tam zostawic.
+            trwa = inny_watek
         numery = sorted({*nowe, *(stary["seq"] if trwa else ())})
         # Dolaczenie do wpisu, ktory jeszcze czeka, nie dodaje tury.
         tury = [t for t in stan["tury"] if now - t < self._limiter._window]
@@ -271,14 +286,36 @@ class Mostek:
         wpis = None
         if numery:
             cisza_do = self._limiter.check(now, tury, False)
-            wpis = {"id": dopisz(self._watek, self._tekst(numery, cisza_do)),
-                    "seq": numery, "watek": self._watek}
+
+            # Rezerwacja PRZED wyslaniem. Wpis bez potwierdzenia mogl powstac
+            # i kosztuje ture, wiec kazde ponowienie idzie przez limit, takze
+            # po wzmiance od czlowieka. Zwalnia ja tylko pewna porazka.
+            def rezerwuj(s):
+                s["czeka"] = sorted({*s["czeka"], *numery})
+                s["pilne"] = [n for n in s["pilne"] if n not in nowe]
+                s["wpis"] = None
+                s["tury"] = tury if now in tury else [*tury, now]
+
+            def zwolnij(s):
+                s["czeka"] = [n for n in s["czeka"]
+                              if n in nowe or n not in numery]
+                s["pilne"] = sorted({*s["pilne"], *stan["pilne"]})
+                s["wpis"], s["tury"] = stary, stan["tury"]
+            sesja.update_codex_wake(rezerwuj)
+            try:
+                nr = dopisz(self._watek, self._tekst(numery, cisza_do))
+            except NieWiadomo:
+                raise
+            except OSError:
+                sesja.update_codex_wake(zwolnij)
+                raise
+            wpis = {"id": nr, "seq": numery, "watek": self._watek}
             print(f"[codex-wake] queued seq {numery}", file=sys.stderr,
                   flush=True)
 
         def zdejmij(stan):
             for klucz in ("czeka", "pilne"):
-                stan[klucz] = [s for s in stan[klucz] if s not in nowe]
+                stan[klucz] = [s for s in stan[klucz] if s not in numery]
             stan["wpis"], stan["tury"] = wpis, tury
         sesja.update_codex_wake(zdejmij)
         if trwa:
@@ -326,11 +363,19 @@ async def _pilnuj_codeksa(pid, watek):
     """Bez Codeksa nie ma kogo budzic: nick ma zniknac z kanalu, a nie
     udawac obecnego. Demon (`codex` bez `--no-daemon`) zyje dluzej niz okno,
     wiec przy nim liczy sie to, czy trzyma jeszcze nasz watek."""
-    demon = "app-server" in _uruchom(
-        ["ps", "-o", "args=", "-p", str(pid)]).stdout
-    while (proces := _proces(pid)) and proces[1] == "codex":
-        if demon and await asyncio.to_thread(_porzucony, watek):
-            break
+    demon = None
+    while True:
+        try:
+            if demon is None:
+                demon = "app-server" in _uruchom(
+                    ["ps", "-o", "args=", "-p", str(pid)]).stdout
+            proces = _proces(pid)
+            if not proces or proces[1] != "codex":
+                break
+            if demon and await asyncio.to_thread(_porzucony, watek):
+                break
+        except (OSError, subprocess.SubprocessError):
+            pass        # nieudany `ps` to nie dowod, ze Codeksa nie ma
         await asyncio.sleep(CO_ILE_PATRZ)
     print("[codex-wake] Codex is gone, leaving the room", file=sys.stderr,
           flush=True)
@@ -400,7 +445,8 @@ def start(send, nick, watek, reczny, argv, env, odczyt):
               file=sys.stderr)
         return W_PIASKOWNICY
     stan = send._session(nick).codex_wake if nick else {}
-    if zyje(stan) and stan.get("codex") == codex:
+    # Reczny `--thread` nie ma Codeksa nad soba: dziecko zapisuje 0.
+    if zyje(stan) and (stan.get("codex") or None) == codex:
         if stan.get("watek") == watek:
             print(f"already listening as {nick} (PID {stan['pid']})")
             return 0

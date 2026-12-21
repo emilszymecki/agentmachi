@@ -940,7 +940,8 @@ async def listen(nick, context=None, once=False, as_json=False):
                 proby += 1
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, BACKOFF_MAX)
-            except OSError as e:
+            except (OSError, websockets.exceptions.InvalidHandshake) as e:
+                # InvalidHandshake: proxy albo tunel przed wstajacym hubem.
                 # session moze byc None, gdy nickless hello padlo, zanim hub
                 # nadal nick (np. hub chwilowo niedostepny) — kursor jeszcze
                 # nie istnieje, wiec meldujemy 0 zamiast siegac po None.
