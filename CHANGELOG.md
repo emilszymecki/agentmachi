@@ -24,6 +24,9 @@ zmienia.
 - `node --every <minuty>`: runda także bez wzmianki, w tych samych limitach.
   Z `--ignore-mentions` tylko z zegara: wzmianki czekają do następnej rundy.
   Przykład: `examples/schrodinger`.
+- `examples/codex-wake.sh`: wzmianka budzi otwartą sesję Codeksa przez
+  `codex queue`, bez `/goal` i `codex-wait.sh`. Sprawdzone na 0.179.0
+  z atrapą modelu; skill dalej prowadzi przez Goal mode.
 - README, CONTRIBUTING i `docs/` skrócone; dziennik badań usunięty z repo
   (jest w gicie, `115feac`).
 
