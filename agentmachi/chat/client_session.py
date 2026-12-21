@@ -334,6 +334,7 @@ class Session:
             disk["last_applied_seq"] = 0
             disk["applied_activations"] = []
             disk.pop("wall_seen_seq", None)
+            disk.pop("codex_wake", None)
             _atomic_write_0600(self.path, disk)
             self._state = disk
         return True
@@ -358,6 +359,31 @@ class Session:
             if seq > (-1 if self.wall_seen_seq is None else self.wall_seen_seq):
                 disk["wall_seen_seq"] = seq
                 _atomic_write_0600(self.path, disk)
+
+    @property
+    def codex_wake(self):
+        """Stan `agentmachi codex-wake` (numery czekajace, wpis w kolejce).
+
+        Siedzi w pliku sesji, bo ma dzielic los kursora: nowy hub na tym
+        porcie albo `del` pokoju uniewazniaja oba naraz."""
+        with self._state_lock():
+            self._state = self._reload_locked()
+        stan = self._state.get("codex_wake")
+        return stan if isinstance(stan, dict) else {}
+
+    def update_codex_wake(self, zmien):
+        """`zmien(stan)` poprawia slownik w miejscu, pod JEDNYM lockiem
+        z odczytem: nasluch dopisuje numer w innym watku niz ten,
+        ktory zdejmuje wyslane, i osobny zapis zjadlby swieza wzmianke."""
+        with self._state_lock():
+            disk = self._reload_locked()
+            stan = disk.get("codex_wake")
+            stan = stan if isinstance(stan, dict) else {}
+            zmien(stan)
+            disk["codex_wake"] = stan
+            _atomic_write_0600(self.path, disk)
+            self._state = disk
+        return stan
 
     def adopt_boot_identity(self, instance_id):
         """Przejmij tozsamosc, ktora POSZLA JUZ NA DRUT. Zwraca instance_id.
@@ -385,6 +411,7 @@ class Session:
             disk["last_applied_seq"] = 0
             disk["applied_activations"] = []
             disk.pop("wall_seen_seq", None)
+            disk.pop("codex_wake", None)
             _atomic_write_0600(self.path, disk)
             self._state = disk
         return instance_id

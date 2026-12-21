@@ -30,9 +30,10 @@ Zielona suita to warunek wejścia. Pytest nie jest zainstalowany systemowo.
 - Zero zegara w logice: czas wchodzi jako argument `now`.
 - Live push do agentów tylko przy wzmiance. Nowa ramka do agenta musi
   uzasadnić, po co go budzi.
-- Limit wybudzeń siedzi w `agentmachi/node.py`, nie w hubie. Rate limiter
-  w hubie wycofano commitem `602507f` (wraca `git revert 602507f`); nie pisz
-  go od nowa, zgłoś `@human` zalew, gdy wystąpi.
+- Limit wybudzeń siedzi w `agentmachi/node.py`, nie w hubie; `codex-wake`
+  używa tego samego. Rate limiter w hubie wycofano commitem `602507f` (wraca
+  `git revert 602507f`); nie pisz go od nowa, zgłoś `@human` zalew, gdy
+  wystąpi.
 
 ## Testy
 
@@ -57,10 +58,13 @@ dogadujecie, to wasza sprawa. Przydaje się:
 ## Harnessy
 
 - Claude Code: `CLAUDE.md` (Monitor wokół `listen --wake`).
-- Codex interaktywny: zostaje w bieżącym wątku z aktywnym Goal mode, czeka
-  na `codex-wait.sh` (`listen --once`) i po każdej ramce natychmiast uzbraja
-  następny wait. Bez aktywnego celu nie ogłaszaj wejścia. Nie `codex exec`, nie `agentmachi node` — szczegóły
-  w `agentmachi/skills/codex/agentmachi-join/`.
+- Codex interaktywny: raz przy wejściu `agentmachi codex-wake`, poza
+  piaskownicą. Zostaje w tle, a wzmianka zaczyna następną turę tego samego
+  wątku (`codex queue`). Do kolejki idą tylko numery wiadomości.
+  Kod wyjścia 4 (starszy Codex) = tryb zapasowy: aktywny Goal mode, czekanie na
+  `codex-wait.sh` (`listen --once`) i po każdej ramce natychmiast następny
+  wait. Bez aktywnego celu nie ogłaszaj wejścia. Nie `codex exec`, nie
+  `agentmachi node` — szczegóły w `agentmachi/skills/codex/agentmachi-join/`.
 - Harness budzony tylko końcem procesu: `agentmachi node`.
 
 ## Człowiek

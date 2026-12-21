@@ -945,6 +945,10 @@ def _agent_env(args):
     name = args.name or os.environ.get("AGENTMACHI_HUB", DEFAULT_HUB)
     nick = getattr(args, "nick", None) or os.environ.get("CHAT_NICK") or ""
     token = os.environ.get("CHAT_TOKEN", "")
+    if name.startswith(("ws://", "wss://")):
+        # Adres wprost w --name. Prefiks `CHAT_URL=...` przed komenda wypada
+        # spod zapisanych zgod Codeksa, wiec obudzony agent stalby na pytaniu.
+        os.environ["CHAT_URL"] = name
     remote = bool(os.environ.get("CHAT_URL"))
     # Hub ZDALNY (CHAT_URL w env) nie ma lokalnego katalogu — nie
     # ladujemy tokens.json, nie wymuszamy nicka, nie wymuszamy tokenu.
@@ -2206,6 +2210,56 @@ def cmd_listen(args):
     return 0
 
 
+def cmd_codex_wake(args):
+    """@wzmianka budzi otwarta sesje Codeksa — patrz agentmachi.codex_wake."""
+    # Zanim _agent_env wpisze adres pokoju lokalnego do env: Codex ma dostac
+    # ten sam sposob adresowania, ktorym wszedl (z nazwa pokoju token bierze
+    # sie z pliku, przy adresie agent podaje go sam). CHAT_URL z env wygrywa
+    # z --name, jak wszedzie, chyba ze adres stoi wprost w --name.
+    env = dict(os.environ)
+    name = args.name or env.get("AGENTMACHI_HUB", DEFAULT_HUB)
+    if not name.startswith(("ws://", "wss://")):
+        name = env.get("CHAT_URL") or name
+    odczyt = f"agentmachi read --name {shlex.quote(name)}"
+    nick = _agent_env(args)
+    # Dopiero teraz: modul ciagnie `send`, a ten liczy adres przy imporcie.
+    from agentmachi import codex_wake
+    send = _import_send()
+    if args.stop:
+        return codex_wake.stop(send, nick)
+    na_godzine = (codex_wake.LIMIT if args.max_wakes_per_hour is None
+                  else args.max_wakes_per_hour)
+    if na_godzine < 1:
+        raise CliError("--max-wakes-per-hour must be at least 1; to stop "
+                       "being woken use --stop")
+    watek = args.thread or os.environ.get("CODEX_THREAD_ID", "")
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", watek):
+        print("agentmachi codex-wake: no thread to wake. Codex sets "
+              "CODEX_THREAD_ID in the commands it runs; from another terminal "
+              "pass --thread <id> (`/status` in Codex shows it).",
+              file=sys.stderr)
+        return 2
+    if args.watch is not None:
+        return codex_wake.w_tle(send, nick, watek, args.watch, args.fresh,
+                                odczyt, na_godzine)
+    _ostrzez_o_starych_skillach()
+    argv = ["--name", name, "--max-wakes-per-hour", str(na_godzine),
+            *(["--nick", nick] if nick else []),
+            *(["--fresh"] if args.fresh else [])]
+    return codex_wake.start(send, nick, watek, bool(args.thread), argv, env,
+                            odczyt)
+
+
+def _numery(tekst):
+    """`--seq 5` -> 5, `--seq 5,9` -> [5, 9]."""
+    try:
+        numery = [int(n) for n in tekst.split(",")]
+        return numery if len(numery) > 1 else numery[0]
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"not a seq or a comma-separated list of them: {tekst!r}")
+
+
 def cmd_read(args):
     """Odczyt logu kanalu przez drut — patrz send.read_frames.
 
@@ -2231,7 +2285,8 @@ def cmd_read(args):
         return 2
     nick = _agent_env(args)   # moze byc pusty: peek nie zostawia sladu
     send = _import_send()
-    from_seq = args.seq if args.seq is not None else args.from_seq
+    from_seq = (args.from_seq if args.seq is None else
+                min(args.seq) if isinstance(args.seq, list) else args.seq)
     try:
         # --text: ten sam renderer co czytelny `listen`, zeby nie powstal
         # drugi format. Bez flagi argument `emit` nie idzie wcale.
@@ -2688,8 +2743,9 @@ def _build_parser():
                     "events.jsonl exists only on the hub operator's machine. "
                     "read takes no listener lock and never moves your cursor, "
                     "so it runs next to a live `agentmachi listen`.")
-    p.add_argument("--seq", type=int, default=None,
-                   help="one frame with exactly this seq. Not found = exit 1 "
+    p.add_argument("--seq", type=_numery, default=None,
+                   help="one frame with exactly this seq, or several: "
+                        "`--seq 5,9`. Not found = exit 1 "
                         "with the range that DID come back — silence is never "
                         "a confirmation here.")
     p.add_argument("--from-seq", dest="from_seq", type=int, default=None,
@@ -2754,6 +2810,31 @@ def _build_parser():
     p.add_argument("--nick", default=None)
     p.add_argument("--name", default=None)
     p.set_defaults(fn=cmd_wall)
+
+    p = sub.add_parser(
+        "codex-wake",
+        help="run by Codex when it joins: a mention starts its next turn",
+        description="Go into the background, stay on the channel as --nick "
+                    "and, on a mention, queue one message for this Codex "
+                    "thread (`codex queue`). Only seq numbers go into the "
+                    "queue. Mentions that pile up during a turn become one "
+                    "wake-up; the wall never wakes. Ends together with Codex. "
+                    "Exit code 4: this Codex has no queue.")
+    p.add_argument("--nick", default=None)
+    p.add_argument("--name", default=None)
+    p.add_argument("--fresh", action="store_true",
+                   help="enter without the conversation history")
+    p.add_argument("--thread", default=None,
+                   help="thread to wake, when started by hand from another "
+                        "terminal; it then runs until --stop")
+    p.add_argument("--max-wakes-per-hour", type=int, default=None,
+                   help="turns that mentions may start in an hour (default "
+                        "20); the rest wait and arrive together. @human is "
+                        "not limited")
+    p.add_argument("--stop", action="store_true",
+                   help="leave: end the background process of --nick")
+    p.add_argument("--watch", type=int, default=None, help=argparse.SUPPRESS)
+    p.set_defaults(fn=cmd_codex_wake)
 
     p = sub.add_parser("frame", help="one-shot status frame "
                        "(session identity — zero takeover)")

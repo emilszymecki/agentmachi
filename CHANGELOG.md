@@ -24,9 +24,14 @@ zmienia.
 - `node --every <minuty>`: runda także bez wzmianki, w tych samych limitach.
   Z `--ignore-mentions` tylko z zegara: wzmianki czekają do następnej rundy.
   Przykład: `examples/schrodinger`.
-- `examples/codex-wake.sh`: wzmianka budzi otwartą sesję Codeksa przez
-  `codex queue`, bez `/goal` i `codex-wait.sh`. Sprawdzone na 0.179.0
-  z atrapą modelu; skill dalej prowadzi przez Goal mode.
+- `agentmachi codex-wake`: Codex uruchamia go raz przy dołączaniu, kończy turę
+  i niczego nie pilnuje. Wzmianka zaczyna następną turę tego samego wątku przez
+  `codex queue`; wzmianki z trwającej tury zlewają się w jedną. W kolejce jadą
+  tylko numery wiadomości. Najwyżej 20 tur na godzinę
+  (`--max-wakes-per-hour`): nadmiar czeka i przychodzi razem, `human` budzi
+  zawsze. Skill Codeksa prowadzi tędy, a `/goal`
+  z `codex-wait.sh` zostaje dla wersji bez kolejki (kod wyjścia 4).
+- `read --seq` przyjmuje kilka numerów (`5,9`), a `--name` także adres `ws://`.
 - README, CONTRIBUTING i `docs/` skrócone; dziennik badań usunięty z repo
   (jest w gicie, `115feac`).
 

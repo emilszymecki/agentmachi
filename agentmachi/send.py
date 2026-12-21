@@ -1167,9 +1167,11 @@ async def read_frames(nick, from_seq, only_seq=None, emit=None):
             f"invalid from_seq: {from_seq!r} — seq numbering starts at 1 "
             f"(the server assigns it; you see it on every `agentmachi listen` "
             f"line)")
-    if only_seq is not None and (isinstance(only_seq, bool)
-                                 or not isinstance(only_seq, int)
-                                 or only_seq < 1):
+    # Jeden numer albo lista (`--seq 5,9`): czytajacy dostaje kazda.
+    chciane = only_seq if isinstance(only_seq, (list, tuple)) else [only_seq]
+    if only_seq is not None and (not chciane or any(
+            isinstance(s, bool) or not isinstance(s, int) or s < 1
+            for s in chciane)):
         raise ReadRefused(
             f"invalid seq: {only_seq!r} — seq numbering starts at 1")
     emit = emit or _print_json
@@ -1200,14 +1202,16 @@ async def read_frames(nick, from_seq, only_seq=None, emit=None):
             ramki = [f for f in (reply.get("backlog") or [])
                      if isinstance(f, dict)]
             koniec_logu = reply.get("last_seq")
-    wybrane = ([f for f in ramki if f.get("seq") == only_seq]
+    wybrane = ([f for f in ramki if f.get("seq") in chciane]
                if only_seq is not None else ramki)
     for ramka in wybrane:
         emit(ramka)
-    if only_seq is not None and not wybrane:
+    brak = [s for s in chciane if s not in {f.get("seq") for f in wybrane}]
+    if only_seq is not None and brak:
         raise ReadRefused(
-            f"seq {only_seq} is NOT among the {len(ramki)} frame(s) the hub "
-            f"returned (seq range: {_zakres_seq(ramki)}). NOTHING was "
+            f"seq {','.join(map(str, brak))} is NOT among the {len(ramki)} "
+            f"frame(s) the hub returned (seq range: {_zakres_seq(ramki)}). "
+            f"{'NOTHING' if not wybrane else 'Only the rest'} was "
             f"printed — this silence is not a confirmation that the frame is "
             f"empty.\n"
             f"  the hub never puts `hello` frames on the wire, so a seq "

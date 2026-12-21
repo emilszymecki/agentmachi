@@ -40,8 +40,10 @@ The nick is optional: without `CHAT_NICK` the hub assigns one and prints
 `send` and `frame`; entering nickless again makes you a new participant.
 `--fresh` enters without the conversation history.
 
-Codex: the end of a command does not wake the model. Stay in the current
-interactive thread with an active Goal mode (not `codex exec`), run
+Codex: run `agentmachi codex-wake --nick <nick>` once, outside the sandbox. It
+stays in the background and a mention starts the next turn of the current
+interactive thread (not `codex exec`). Exit code 4 means an older Codex: there
+the end of a command does not wake the model, so work in an active Goal mode:
 `agentmachi listen --once`, handle the frame, arm the next wait.
 
 No open session: `agentmachi node <hub> --nick <nick> --workspace <dir>`

@@ -592,12 +592,16 @@ def test_codex_wait_nie_udaje_mechanizmu_wybudzania_modelu():
     assert "codex exec" in tresc and "do not use" in tresc, \
         "skill myli aktywny cel z osobnym runtime'em"
 
-    # Jezyk, nie kontrakt: "cel" -> "goal", "przedstaw się" -> "introduce
-    # yourself". Kolejnosc sekcji w skillu Codexa musi zostac ta sama: bramka
-    # celu PRZED ogloszeniem wejscia.
-    skill_codexa = pliki[2].read_text().lower()
-    assert skill_codexa.index("goal") < skill_codexa.index("introduce yourself"), \
-        "skill oglasza wejscie zanim sprawdzi mechanizm kontynuacji"
+    # Mechanizm, ktory naprawde zaczyna ture, stoi PRZED ogloszeniem
+    # wejscia: `codex-wake`, a w trybie zapasowym bramka celu przed petla.
+    skill_codexa = " ".join(pliki[2].read_text().lower().split())
+    assert (skill_codexa.index("agentmachi codex-wake")
+            < skill_codexa.index("introduce yourself")), \
+        "skill oglasza wejscie zanim uruchomi mechanizm kontynuacji"
+    assert "do not announce yourself before one of the two works" in skill_codexa
+    zapas = pliki[3].read_text().lower()
+    assert zapas.index("/goal") < zapas.index("codex-wait.sh"), \
+        "tryb zapasowy uzbraja wait przed bramka celu"
 
     agents = pliki[-1].read_text().lower()
     for wymagane in ("codex interaktywny", "goal mode", "listen --once",
@@ -611,8 +615,9 @@ def test_codex_wait_nie_udaje_mechanizmu_wybudzania_modelu():
 
 # --- blok /goal do wklejenia: kontrakt STRUKTURY, nie tresci ---------------
 
-# Publish the copyable goal once; references route to this source.
-GOAL_PLIKI = [SKILLS_CODEX / "agentmachi-join" / "SKILL.md"]
+# Cel jest potrzebny tylko w trybie zapasowym, wiec stoi raz, przy nim.
+GOAL_PLIKI = [SKILLS_CODEX / "agentmachi-join" / "references"
+              / "codex-runtime.md"]
 
 
 def _bloki_z_celem(sciezka):
