@@ -462,8 +462,9 @@ async def _handle_tick(nick, state, state_path, runtime, limiter, now, groups,
     state.wake_times = [t for t in state.wake_times
                         if now() - t < limiter._window] + [now()]
     state.save(state_path)
+    # Wlasne ramki odpadaja: siebie zna z sesji, a envelope to "od innych".
     context = [f for f in ramki if _has_seq(f)
-               and f["seq"] > state.last_context_seq]
+               and f["seq"] > state.last_context_seq and f.get("from") != nick]
     prompt = (TICK_PREAMBLE.format(nick=nick)
               + _envelope(nick, hub, groups, rules, participants, context))
 

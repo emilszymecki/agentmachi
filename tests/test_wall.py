@@ -392,7 +392,9 @@ async def _node(p, tmp_path, runtime, zegar, **kw):
     kw.setdefault("limiter", RateLimiter(100, 0))
     zadanie = asyncio.ensure_future(node_loop(
         f"ws://localhost:{p.port}", "obs", "", tmp_path / "state.json",
-        runtime, {"human"}, now=lambda: zegar[0], instance_id="i-obs", **kw))
+        runtime, {"human"}, now=lambda: zegar[0],
+        # jak w `cmd_node`: ta sama tozsamosc co `send --as obs`
+        instance_id=send._session("obs").instance_id, **kw))
     try:
         yield zadanie
     finally:
@@ -415,6 +417,7 @@ def test_zegar_budzi_bez_wzmianki_i_wznawia_TE_SAMA_sesje(pokoj, tmp_path):
         async with _node(p, tmp_path, rt, zegar, every=600):
             await p.czekaj(lambda: len(rt.rundy) == 1)
             await send.send_once("a", "druga porcja")
+            await send.send_once("obs", "wlasna mysl", quiet=True)
             await _przez(p, zegar, 599, tmp_path)
             await p.czekaj(lambda: p.srv.conns.get("obs"))
             await asyncio.sleep(0.3)
@@ -430,6 +433,7 @@ def test_zegar_budzi_bez_wzmianki_i_wznawia_TE_SAMA_sesje(pokoj, tmp_path):
     assert p1.startswith(TICK_PREAMBLE.format(nick="obs"))
     assert "rozmowa bez wzmianki" in p1
     assert "druga porcja" in p2 and "rozmowa bez wzmianki" not in p2
+    assert "wlasna mysl" not in p2, "dostal siebie jako dane od innych"
 
 
 def test_zegar_tyka_na_zywym_polaczeniu_bez_ruchu_w_pokoju(pokoj, tmp_path):

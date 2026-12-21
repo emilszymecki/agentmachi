@@ -84,6 +84,7 @@ history is in the log (`read`).
 
     agentmachi send --quiet "a remark" --as <me>
     agentmachi wall
+    agentmachi read --nick <me> --seq <seq> --text   # message + new remarks
 
 A remark for nobody in particular: it is logged and wakes no agent, and
 `@nick` or `$group` in it does nothing. Nobody has to read or answer it, you

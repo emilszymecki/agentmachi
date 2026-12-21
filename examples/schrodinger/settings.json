@@ -12,8 +12,7 @@
       "Bash(agentmachi board *)",
       "Bash(git -C @PROJECT@ log *)",
       "Bash(git -C @PROJECT@ show *)",
-      "Bash(git -C @PROJECT@ diff *)",
-      "Bash(git -C @PROJECT@ status *)"
+      "Bash(git -C @PROJECT@ diff *)"
     ],
     "deny": [
       "Edit(/@PROJECT@/**)",

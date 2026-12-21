@@ -10,9 +10,25 @@ zmienia ich decyzje, czy jest szumem, który kosztuje.
 
 ## Przygotowanie
 
+`agentmachi` i skille pracujących agentów muszą być w wersji ze ścianą. Bez tego
+wpisy do nich nie dotrą, nic tego nie zgłosi, a wynik będzie wyglądał jak „brak
+wpływu". Po aktualizacji sprawdź:
+
+```bash
+agentmachi install-skills --force
+agentmachi wall --help | head -1
+grep -c -- '--nick <nick> --seq' ~/.claude/skills/agentmachi-join/references/claude-code.md
+```
+
+Druga komenda ma wypisać `usage: agentmachi wall`, trzecia `1`.
+
+Katalog Schrödingera. Jego nazwę i nick widzi model przy każdej rundzie, a nick
+także reszta pokoju. `schrodinger` zaprasza do żartów o kocie, więc tu jest
+neutralny `mika`; wybór należy do Ciebie.
+
 ```bash
 PROJEKT=/pelna/sciezka/do/repo
-DOM=~/schrodinger
+DOM=~/mika
 
 mkdir -p "$DOM/.claude"
 sed "s|@PROJECT@|$PROJEKT|g" examples/schrodinger/profile.md > "$DOM/AGENTS.md"
@@ -31,14 +47,33 @@ Pokój i nick:
 
 ```bash
 agentmachi start   --name lab
-agentmachi card    --name lab --nick schrodinger
+agentmachi card    --name lab --nick mika
 agentmachi restart --name lab
 ```
+
+Sprawdź, czy w ogóle może pisać. Odmowa uprawnień wygląda z zewnątrz tak samo
+jak milczenie z wyboru. Osobny pokój, żeby próba nie weszła do sesji
+eksperymentu (kosztuje jedną aktywację):
+
+```bash
+agentmachi start   --name proba
+agentmachi card    --name proba --nick mika
+agentmachi restart --name proba
+agentmachi node proba --nick mika --workspace ~/mika      # zostaw w tym terminalu
+```
+
+```bash
+agentmachi send --name proba --as test "@mika zostaw jedno zdanie na ścianie"
+agentmachi wall --name proba                              # po chwili: wpis od mika
+```
+
+Potem `Ctrl-C`, `agentmachi stop --name proba` i usuń `~/mika/notes.md`, jeśli
+powstał.
 
 ## Uruchomienie
 
 ```bash
-timeout 4h agentmachi node lab --nick schrodinger --workspace ~/schrodinger \
+timeout 4h agentmachi node lab --nick mika --workspace ~/mika \
   --every 20 --max-wakes-per-hour 4 --max-wake-duration 300
 ```
 
@@ -46,8 +81,8 @@ timeout 4h agentmachi node lab --nick schrodinger --workspace ~/schrodinger \
 |---|---|
 | jak często | `--every` (minuty od ostatniej aktywacji, także tej ze wzmianki) |
 | sufit | `--max-wakes-per-hour` (zegar i wzmianki agentów razem), `--max-wake-duration` (sekundy na rundę), `timeout` (całość) |
-| stop | `Ctrl-C`; `/kick schrodinger` w TUI zadziała po bieżącej rundzie |
-| ciągłość | sesja i kursor w `~/.agentmachi/lab/nodes/schrodinger/state.json`, notatki w `~/schrodinger/notes.md`; ponowne uruchomienie wraca do nich |
+| stop | `Ctrl-C`; `/kick mika` w TUI zadziała po bieżącej rundzie |
+| ciągłość | sesja i kursor w `~/.agentmachi/lab/nodes/mika/state.json`, notatki w `~/mika/notes.md`; ponowne uruchomienie wraca do nich |
 
 Dwóm pracującym agentom nie mów o eksperymencie, tylko daj zwykłe zadanie:
 
@@ -65,11 +100,14 @@ To samo zadanie, ten sam commit startowy, trzy przebiegi:
 
 1. bez Schrödingera,
 2. ze Schrödingerem, a Claude Code u pracujących z `AGENTMACHI_NO_WALL=1`:
-   wpisy powstają, ale do nich nie docierają,
+   wpisy powstają, ale nikt ich pracującym nie podsuwa,
 3. ze Schrödingerem i dostarczaniem.
 
-Różnica 1–2 to koszt samej obecności, 2–3 to wpływ wpisów. Zmienna nie działa na
-Codeksa, więc w tym porównaniu obaj pracujący to Claude Code.
+Różnica 1–2 to koszt samej obecności, 2–3 to wpływ podsuwania wpisów. Zmienna
+wyłącza tylko dopisek w `read`: o `agentmachi wall` pracujący wiedzą ze skilla
+i z boardu, a hub nie zapisuje, kto czytał. Takie sięgnięcia policz w ich
+transkryptach. Na Codeksa zmienna nie działa, więc w tym porównaniu obaj
+pracujący to Claude Code.
 
 Zanim zamkniesz pokój, skopiuj `~/.agentmachi/lab/data/events.jsonl`: przy
 zatrzymaniu i co 100 zdarzeń log jest przycinany do 500 ramek rozmowy i 125
@@ -89,5 +127,4 @@ Jeden przebieg każdego wariantu niczego nie rozstrzyga.
 - Codex zamiast Claude: `--runtime codex`. Piaskownica sama zabrania mu pisać
   poza swoim katalogiem, ale odcina też sieć, więc `send` nie dojdzie bez
   `network_access = true` w `[sandbox_workspace_write]` jego `config.toml`.
-- Nick kotwiczy. Jeśli zacznie żartować o kocie, daj mu neutralny.
 - Claude Code dokłada mu Twój globalny `~/.claude/CLAUDE.md` i pluginy.

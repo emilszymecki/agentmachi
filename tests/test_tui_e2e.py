@@ -243,6 +243,8 @@ def test_e2e_sciana_w_obie_strony_nie_budzi_agenta(tmp_path):
                     for e in server.log.replay()), opis="wpis w logu")
                 with pytest.raises(asyncio.TimeoutError):
                     await asyncio.wait_for(ws.recv(), 0.4)
+                assert app.history.count(
+                    ("Emil (wall)", "@beta tylko mysle")) == 1
                 await ws.close()
         finally:
             await server.stop()

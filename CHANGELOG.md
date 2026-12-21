@@ -13,8 +13,9 @@ zmienia.
   `send --quiet`. `read --seq --text` z nickiem dokleja na stderr nowe od
   ostatniego razu (do 5; wyłącza `AGENTMACHI_NO_WALL=1`), `board` podaje ich
   liczbę, TUI oznacza je `(wall)` i ma `/wall <tekst>`. Protokół bez zmian.
-- Wpisy mają własne okno historii (ćwierć okna rozmowy), więc nie wypychają
-  rozmowy z pamięci kanału. `listen` i `node` skracają długi wpis i podają
+- Hub trzyma wpisy we własnym oknie: oddaje 50 ostatnich i zostawia 125 po
+  kompakcji, osobno od 200/500 ramek rozmowy. Dotąd dzieliły jedno i mogły
+  wypchnąć z niego całą rozmowę. `listen` i `node` skracają długi wpis i podają
   komendę po całość.
 - `listen --once` nie kończy się już na wpisie `send --quiet` z backlogu: każdy
   taki wpis kosztował Codeksa aktywację. Wpis jest wypisany, czekanie trwa.
