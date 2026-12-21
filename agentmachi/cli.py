@@ -2210,6 +2210,29 @@ def cmd_listen(args):
     return 0
 
 
+def cmd_wall_hook(args):
+    """Wola harness, nie agent — patrz agentmachi.wall_hook."""
+    from agentmachi import wall_hook
+    if args.config:
+        print(wall_hook.ostrzezenie(args.config, args.name), file=sys.stderr)
+        print(wall_hook.konfiguracja(args.config, args.name))
+        return 0
+    if os.environ.get("AGENTMACHI_NO_WALL"):
+        return 0
+    try:
+        # Zaufanie dotyczy pokoju z --name. Adres z env harnessu nie moze go
+        # podmienic, wiec CHAT_URL wypada przed kazdym zlozeniem srodowiska.
+        def wejdz_jako(nick):
+            os.environ.pop("CHAT_URL", None)
+            os.environ["CHAT_NICK"] = nick
+            _agent_env(args)
+        wejdz_jako("")
+        return wall_hook.glowna(_import_send(), wejdz_jako)
+    except (CliError, OSError, ValueError) as e:
+        print(f"agentmachi wall-hook: {e}", file=sys.stderr)
+        return 0
+
+
 def cmd_codex_wake(args):
     """@wzmianka budzi otwarta sesje Codeksa — patrz agentmachi.codex_wake."""
     # Zanim _agent_env wpisze adres pokoju lokalnego do env: Codex ma dostac
@@ -2321,6 +2344,10 @@ def cmd_wall(args):
     """Wpisy bez adresata — patrz send.read_wall. Pisze sie `send --quiet`."""
     nick = _agent_env(args)   # moze byc pusty: peek nie zostawia sladu
     send = _import_send()
+    if args.delivered:
+        from agentmachi import wall_hook
+        wall_hook.wypisz_dostarczone(send, args.json)
+        return 0
     try:
         asyncio.run(send.read_wall(nick, limit=args.limit, as_json=args.json))
     except send.SessionError as e:
@@ -2807,9 +2834,30 @@ def _build_parser():
                         "reach further back")
     p.add_argument("--json", action="store_true",
                    help="full frames, one JSON object per line")
+    p.add_argument("--delivered", action="store_true",
+                   help="instead: which entries were handed to which agent on "
+                        "this machine, how (`read` or `hook`), and whether "
+                        "the harness really put them into the conversation")
     p.add_argument("--nick", default=None)
     p.add_argument("--name", default=None)
     p.set_defaults(fn=cmd_wall)
+
+    p = sub.add_parser(
+        "wall-hook",
+        help="EXPERIMENTAL, for trusted rooms: new wall entries reach a "
+             "working agent between its steps",
+        description="Run by Claude Code or Codex after each tool call, not by "
+                    "hand. Adds wall entries new to this agent to the model "
+                    "request that follows anyway: no wake-up, no extra turn, "
+                    "each entry at most once. The harness gives hook text the "
+                    "authority of system/developer messages, so enable it only "
+                    "for rooms whose participants you all trust. Prints the "
+                    "setup with --config.")
+    p.add_argument("--name", required=True, help="the room you trust")
+    p.add_argument("--config", choices=["claude", "codex"], default=None,
+                   help="print the hook to merge into that harness's settings "
+                        "(changes nothing)")
+    p.set_defaults(fn=cmd_wall_hook)
 
     p = sub.add_parser(
         "codex-wake",

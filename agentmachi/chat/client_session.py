@@ -335,6 +335,7 @@ class Session:
             disk["applied_activations"] = []
             disk.pop("wall_seen_seq", None)
             disk.pop("codex_wake", None)
+            disk.pop("wall_hook", None)
             _atomic_write_0600(self.path, disk)
             self._state = disk
         return True
@@ -350,15 +351,20 @@ class Session:
         return seq if isinstance(seq, int) and not isinstance(seq, bool) else None
 
     def mark_wall(self, seq):
-        """Zapamietaj, ze sciana do `seq` wlacznie jest za nami. Monotoniczne."""
+        """Zapamietaj, ze sciana do `seq` wlacznie jest za nami. Monotoniczne.
+
+        Zwraca znacznik SPRZED zapisu: dwa rownolegle odczyty (`read` i hook)
+        dziela sie po nim wpisami i zaden nie wychodzi dwa razy."""
         if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
             raise SessionError(f"invalid seq: {seq!r}")
         with self._state_lock():
             disk = self._reload_locked()
             self._state = disk
-            if seq > (-1 if self.wall_seen_seq is None else self.wall_seen_seq):
+            przed = -1 if self.wall_seen_seq is None else self.wall_seen_seq
+            if seq > przed:
                 disk["wall_seen_seq"] = seq
                 _atomic_write_0600(self.path, disk)
+        return przed
 
     @property
     def codex_wake(self):
@@ -366,21 +372,36 @@ class Session:
 
         Siedzi w pliku sesji, bo ma dzielic los kursora: nowy hub na tym
         porcie albo `del` pokoju uniewazniaja oba naraz."""
+        return self._podstan("codex_wake")
+
+    @property
+    def wall_hook(self):
+        """Stan `agentmachi wall-hook`: przerwa po bledzie, kursory
+        subagentow."""
+        return self._podstan("wall_hook")
+
+    def update_wall_hook(self, zmien):
+        return self._zmien_podstan("wall_hook", zmien)
+
+    def _podstan(self, klucz):
         with self._state_lock():
             self._state = self._reload_locked()
-        stan = self._state.get("codex_wake")
+        stan = self._state.get(klucz)
         return stan if isinstance(stan, dict) else {}
 
     def update_codex_wake(self, zmien):
         """`zmien(stan)` poprawia slownik w miejscu, pod JEDNYM lockiem
         z odczytem: nasluch dopisuje numer w innym watku niz ten,
         ktory zdejmuje wyslane, i osobny zapis zjadlby swieza wzmianke."""
+        return self._zmien_podstan("codex_wake", zmien)
+
+    def _zmien_podstan(self, klucz, zmien):
         with self._state_lock():
             disk = self._reload_locked()
-            stan = disk.get("codex_wake")
+            stan = disk.get(klucz)
             stan = stan if isinstance(stan, dict) else {}
             zmien(stan)
-            disk["codex_wake"] = stan
+            disk[klucz] = stan
             _atomic_write_0600(self.path, disk)
             self._state = disk
         return stan
@@ -412,6 +433,7 @@ class Session:
             disk["applied_activations"] = []
             disk.pop("wall_seen_seq", None)
             disk.pop("codex_wake", None)
+            disk.pop("wall_hook", None)
             _atomic_write_0600(self.path, disk)
             self._state = disk
         return instance_id

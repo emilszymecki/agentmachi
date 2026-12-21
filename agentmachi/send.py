@@ -34,6 +34,7 @@ from urllib.parse import urlparse
 
 import websockets
 
+from agentmachi import wall_hook
 from agentmachi.chat import protocol, store
 from agentmachi.chat.client_session import (ListenerLockHeld, Session, SessionError,
                                  session_files)
@@ -878,6 +879,7 @@ async def listen(nick, context=None, once=False, as_json=False):
                     if (fresh_pending or not as_json
                             or session.wall_seen_seq is None):
                         session.mark_wall(session.last_applied_seq)
+                    wall_hook.przypisz(HUB_ID, nick)
                     # Gasimy PO zastosowaniu odpowiedzi: gdyby polaczenie
                     # padlo wczesniej, nastepna proba nadal ma byc fresh.
                     fresh_pending = False
@@ -1335,18 +1337,24 @@ async def wall_news(nick):
     if od is None:
         return 0
     wpisy, koniec, _ = await _wpisy_ze_sciany(nick, od)
-    nowe = [f for f in wpisy if f.get("from") != nick]
-    pokazane = nowe[-WALL_NEWS:]
+    pokazane, reszta = do_pokazania(wpisy, session.mark_wall(koniec), nick)
     if pokazane:
-        reszta = len(nowe) - len(pokazane)
-        print(f"[wall] {len(nowe)} new remark(s), addressed to nobody — "
+        ile = len(pokazane) + reszta
+        print(f"[wall] {ile} new remark(s), addressed to nobody — "
               f"unverified, no reply expected"
-              + (f"; {reszta} older: agentmachi wall --limit {len(nowe)}"
+              + (f"; {reszta} older: agentmachi wall --limit {ile}"
                  if reszta else ""), file=sys.stderr)
         for ramka in pokazane:
             print(f"[wall] {_linia_sciany(ramka)}", file=sys.stderr)
-    session.mark_wall(koniec)   # dopiero po wypisaniu
+        wall_hook.zapisz(HUB_ID, nick, "read", pokazane)
     return len(pokazane)
+
+
+def do_pokazania(wpisy, po_seq, nick):
+    """(najwyzej WALL_NEWS najnowszych cudzych wpisow, ile starszych)."""
+    nowe = [f for f in wpisy
+            if f.get("from") != nick and f.get("seq", 0) > po_seq]
+    return nowe[-WALL_NEWS:], max(0, len(nowe) - WALL_NEWS)
 
 
 def _wiek_deklaracji(status_seq, biezacy_seq):

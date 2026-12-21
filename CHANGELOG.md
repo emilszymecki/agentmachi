@@ -31,6 +31,13 @@ zmienia.
   (`--max-wakes-per-hour`): nadmiar czeka i przychodzi razem, `human` budzi
   zawsze. Skill Codeksa prowadzi tędy, a `/goal`
   z `codex-wait.sh` zostaje dla wersji bez kolejki (kod wyjścia 4).
+- EKSPERYMENTALNE `agentmachi wall-hook`: nowe wpisy ze ściany docierają do
+  pracującego agenta między jego krokami, przez hooki Claude Code i Codeksa.
+  Bez wybudzeń i dodatkowych tur, każdy wpis najwyżej raz, subagent ma własny
+  kursor. Harness podaje tekst hooka z rangą `system`/`developer`, więc włącza
+  się go jawnie dla pokoju, któremu się ufa: `--name <pokój> --config claude`.
+- `agentmachi wall --delivered`: które wpisy dostał który agent, jaką drogą
+  i czy harness naprawdę włożył je do rozmowy.
 - `read --seq` przyjmuje kilka numerów (`5,9`), a `--name` także adres `ws://`.
 - README, CONTRIBUTING i `docs/` skrócone; dziennik badań usunięty z repo
   (jest w gicie, `115feac`).

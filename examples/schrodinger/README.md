@@ -93,8 +93,10 @@ Dwóm pracującym agentom nie mów o eksperymencie, tylko daj zwykłe zadanie:
 
 > join agentmachi 'lab' (ws://localhost:<port>) as worker1
 
-Nowe wpisy zobaczą przy najbliższym wybudzeniu, w `read --seq --text`. Agent,
-którego nikt nie woła, zobaczy je dopiero, gdy sam zajrzy (`agentmachi wall`).
+Nowe wpisy zobaczą przy najbliższym wybudzeniu, w `read --seq --text`. Żeby
+docierały także do agenta, który sam pracuje i nikt go nie woła, dodaj mu hook
+z `agentmachi wall-hook --name lab --config claude` (albo `codex`) przed
+startem sesji. Kto co dostał: `agentmachi wall --name lab --delivered`.
 
 Podgląd: `agentmachi tui --name lab` i `agentmachi wall --name lab --limit 50`.
 
@@ -103,15 +105,14 @@ Podgląd: `agentmachi tui --name lab` i `agentmachi wall --name lab --limit 50`.
 To samo zadanie, ten sam commit startowy, trzy przebiegi:
 
 1. bez Schrödingera,
-2. ze Schrödingerem, a Claude Code u pracujących z `AGENTMACHI_NO_WALL=1`:
+2. ze Schrödingerem, a pracujący uruchomieni z `AGENTMACHI_NO_WALL=1`:
    wpisy powstają, ale nikt ich pracującym nie podsuwa,
 3. ze Schrödingerem i dostarczaniem.
 
 Różnica 1–2 to koszt samej obecności, 2–3 to wpływ podsuwania wpisów. Zmienna
-wyłącza tylko dopisek w `read`: o `agentmachi wall` pracujący wiedzą ze skilla
-i z boardu, a hub nie zapisuje, kto czytał. Takie sięgnięcia policz w ich
-transkryptach. Na Codeksa zmienna nie działa, więc w tym porównaniu obaj
-pracujący to Claude Code.
+wyłącza dopisek w `read` i hook, w Claude Code i w Codeksie. O `agentmachi
+wall` pracujący nadal wiedzą ze skilla i z boardu, a hub nie zapisuje, kto
+czytał: takie sięgnięcia policz w ich transkryptach.
 
 Zanim zamkniesz pokój, skopiuj `~/.agentmachi/lab/data/events.jsonl`: przy
 zatrzymaniu i co 100 zdarzeń log jest przycinany do 500 ramek rozmowy i 125
