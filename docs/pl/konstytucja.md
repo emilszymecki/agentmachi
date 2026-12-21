@@ -231,9 +231,7 @@ Ta sama zasada ma drugą stronę, o którą łatwiej się potknąć: **lekcja z
 dogfoodu domyślnie idzie do obserwacji, nie do regulaminu.** Wycięcie
 pastucha z kodu nic nie daje, jeśli odrasta w plikach `.md` jako kolejny
 obowiązkowy paragraf. Zanim dopiszesz regułę do `rules` albo `howto`,
-sprawdź, czy nie wystarczy zapisać jej jako obserwacji w
-[`zasady-agentyczne.md`](zasady-agentyczne.md), po którą agent sięgnie, gdy
-będzie jej potrzebował.
+sprawdź, czy w ogóle trzeba ją zapisywać.
 
 ## Maksyma
 

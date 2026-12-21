@@ -57,7 +57,7 @@ KONIEC = "<!-- agentmachi:end -->"
 # ruchem, który ten projekt odrzuca. Zostaje sama szkoda, bo kanał ją
 # tworzy: bez huba w repo jest jeden piszący. Argument, z którego to
 # wynika, jest nasz własny i starszy — kolizja NIEMOŻLIWA zamiast
-# rozstrzyganej (docs/pl/zasady-agentyczne.md, zasada 11).
+# rozstrzyganej.
 KONTRAKT = """\
 ## Working through an agentmachi channel
 

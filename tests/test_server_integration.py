@@ -3007,8 +3007,7 @@ def test_nieznany_nick_obok_poprawnego_NIE_mowi_ze_nikt_sie_nie_obudzil(srv):
     budzila poprawna wzmianka. W logach dwoch pokojow: 8 ramek (~8,8 tys.
     znakow), czterech agentow — `@font-face` albo `@match` w tresci
     technicznej, hub ogłasza, ze nikogo nie obudzil, agent wysyla ponownie
-    i zapisuje w pamieci falszywa regule (ats_create seq 695/697/1001).
-    Znalezione juz w docs/pl/audyt-paragonow-2026-09-02.md i nienaprawione."""
+    i zapisuje w pamieci falszywa regule (ats_create seq 695/697/1001)."""
     async def scenario(server):
         alfa, _ = await hello("alfa", "ta")
         beta, _ = await hello("beta", "tb")

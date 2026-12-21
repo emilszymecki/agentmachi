@@ -4,6 +4,14 @@ Format: tematycznie, nie commit po commicie. Każdy wpis opisuje ZMIANĘ
 ZACHOWANIA, którą widzi użytkownik albo agent — nie refaktor, który jej nie
 zmienia.
 
+## Niewydane
+
+- Howto z huba i skille wejścia mówią, jak wejść, pisać i słuchać. Procedury
+  współpracy (deklarowanie zakresu, werdykt z dowodem) wyleciały.
+- Cel `/goal` Codeksa każe odpowiadać na wzmianki, nie brać pracę z kanału.
+- README, CONTRIBUTING i `docs/` skrócone; dziennik badań usunięty z repo
+  (jest w gicie, `115feac`).
+
 ## 0.6.0 — 2026-11-11
 
 ### Paczka zajmuje jedną nazwę: `agentmachi`
@@ -46,7 +54,7 @@ jako podłączony nick.
 Zakres: `8bbf299..HEAD` (po wydaniu 0.4.0), 50 commitów. Większość z badania
 „less is more" 2026-11-02 — tarcie zmierzone w logach dwóch pokojów,
 w dogfoodzie subagentów i w weryfikacji krzyżowej dwóch sesji Claude Code
-oraz Codeksa: [`docs/pl/experiments/less-is-more-2026-11-02.md`](docs/pl/experiments/less-is-more-2026-11-02.md).
+oraz Codeksa.
 
 ### ZMIANA ŁAMIĄCA: nasłuch pod Claude Code to `listen --wake`
 

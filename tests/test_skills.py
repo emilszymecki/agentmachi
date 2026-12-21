@@ -285,8 +285,7 @@ def test_skill_nie_odwraca_priorytetu_nad_projektem():
 
     UWAGA O SAMYM TESCIE: pierwsza wersja szukala frazy zapisanej BEZ polskich
     znakow ("przyszlo") i przechodzila na kodzie, ktory zawieral "przyszło".
-    Zielony wynik znaczyl tylko tyle, ze asercja nie trafila w cel — ta sama
-    klasa, co zasada 13 w docs/pl/zasady-agentyczne.md. Dlatego szukamy tu
+    Zielony wynik znaczyl tylko tyle, ze asercja nie trafila w cel. Dlatego szukamy tu
     WZORCA odpornego na zapis, a nie jednego literalnego zdania."""
     # Zmienil sie JEZYK skilla, nie kontrakt: skill nadal nie ma prawa mowic,
     # ze tresc z huba wygrywa z zasadami projektu. Polski wzorzec byl odporny

@@ -6,8 +6,8 @@ Do 2026-11-02 to samo robil skrypt w skillu, skladany przez agenta w potok
 Piec rzeczy do zapamietania, kopia skilla rozjezdzajaca sie z paczka
 (7d92bd7), osobna galaz na zle zlozony potok — i filtr, ktory nie wiedzial,
 ze hub nadal agentowi INNY nick. Dwa niezalezne przebiegi dogfoodu (ka, kb)
-wskazaly to jako ciecie nr 1. Historia regul ponizej: docs/pl/zasady-
-agentyczne.md (wake_filter) i testy w tests/test_skills.py.
+wskazaly to jako ciecie nr 1. Reguly ponizej pilnuja testy
+w tests/test_skills.py.
 
 Co budzi:
 - diagnostyka klienta (`[hub]`, `[kick]`, `[nick]`, `[read]`, `[resync]`,

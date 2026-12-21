@@ -27,9 +27,8 @@ def _bez_wyciekow_env():
     tests/test_send.py, gdzie smoke-testy odpalaja podprocesy dziedziczace
     os.environ — i te podprocesy celowaly w hub 'alpha' zamiast we wlasny.
     Objaw byl mylacy w najgorszy sposob: test_send.py przechodzil URUCHOMIONY
-    OSOBNO (34 zielone) i padal w calej suicie. To ta sama klasa co zasada 13
-    w docs/zasady-agentyczne.md — komenda, ktora nie trafila tam, gdzie
-    myslisz.
+    OSOBNO (34 zielone) i padal w calej suicie: komenda nie trafila tam,
+    gdzie myslisz.
 
     Ta sama pulapka wrocila 2026-09-02 przy testach `cmd_serve`, ktore
     skladaja srodowisko dla `chat.server`: `CHAT_TOKENS`/`CHAT_DATA`/

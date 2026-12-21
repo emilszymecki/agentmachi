@@ -1954,7 +1954,7 @@ def test_read_resync_nie_wypycha_nastepnego_listen_once(tmp_path,
 
 def test_read_seq_ktorego_nie_ma_w_zwrocie_konczy_sie_bledem(tmp_path,
                                                              monkeypatch):
-    """CISZA NIE JEST POTWIERDZENIEM (zasady-agentyczne rozdz. 13).
+    """CISZA NIE JEST POTWIERDZENIEM.
 
     Bierzemy seq ISTNIEJACY w logu, ale niewidoczny na drucie — ramke
     `hello`, ktora serwer wycina z backlogu. Pusty stdout z kodem 0 znaczylby
