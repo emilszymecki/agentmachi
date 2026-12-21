@@ -408,6 +408,29 @@ def test_pewna_porazka_nie_zuzywa_limitu(pokoj, monkeypatch):
     pokoj(s)
 
 
+def test_ubity_codex_queue_to_wynik_niepewny(monkeypatch):
+    import subprocess
+    monkeypatch.setattr(codex_wake, "_uruchom", lambda argv:
+                        subprocess.CompletedProcess(argv, -9, "", ""))
+    with pytest.raises(codex_wake.NieWiadomo):
+        codex_wake.dopisz(W1, "x")
+
+
+@pytest.mark.parametrize("usuniety, tury", [(True, 1), (False, 2)])
+def test_scalenie_jest_darmowe_tylko_po_usunieciu(pokoj, monkeypatch,
+                                                  usuniety, tury):
+    async def s(p):
+        m = _goly_mostek(20)
+        _wzmianka(m, 1)
+        m.obudz(0.0)
+        if not usuniety:
+            monkeypatch.setattr(codex_wake, "usun", lambda *a: False)
+        _wzmianka(m, 2)
+        m.obudz(1.0)
+        assert len(_sesja(p).codex_wake["tury"]) == tury
+    pokoj(s)
+
+
 def test_zmiana_watku_przy_awarii_app_servera_nie_gubi(pokoj, monkeypatch):
     async def s(p):
         m = _goly_mostek(20)
@@ -421,7 +444,8 @@ def test_zmiana_watku_przy_awarii_app_servera_nie_gubi(pokoj, monkeypatch):
 
 def test_nieudany_ps_nie_konczy_mostka(monkeypatch):
     import subprocess
-    kroki = [subprocess.TimeoutExpired("ps", 30), (1, "codex"), None]
+    kroki = [subprocess.TimeoutExpired("ps", 30), None, (1, "codex"),
+             (1, "inny")]
 
     def proces(pid):
         k = kroki.pop(0)

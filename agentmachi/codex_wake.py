@@ -66,6 +66,17 @@ def _proces(pid):
         else None
 
 
+def _nie_ma(pid):
+    """Puste wyjscie `ps` to takze jego awaria, wiec pytamy jadro."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
 def znajdz_codeksa():
     """PID Codeksa, ktory nas uruchomil. None z wnetrza piaskownicy (osobna
     przestrzen PID) i z recznego terminala."""
@@ -94,6 +105,8 @@ def dopisz(watek, tekst):
                       tekst])
     except subprocess.TimeoutExpired as e:
         raise NieWiadomo(str(e)) from e
+    if r.returncode < 0:
+        raise NieWiadomo(f"codex queue killed by signal {-r.returncode}")
     if r.returncode:
         raise OSError((r.stderr.strip() or f"exit code {r.returncode}")
                       .splitlines()[-1])
@@ -161,8 +174,9 @@ def czeka_w_kolejce(watek, wpis):
 
 
 def usun(watek, wpis):
-    _zapytaj("thread/queue/delete",
-             {"threadId": watek, "queuedSubmissionId": wpis})
+    """False = wpis mogl zostac albo Codex juz go wzial."""
+    return _zapytaj("thread/queue/delete", {
+        "threadId": watek, "queuedSubmissionId": wpis}) is not None
 
 
 # --- proces w tle -----------------------------------------------------------
@@ -318,8 +332,9 @@ class Mostek:
                 stan[klucz] = [s for s in stan[klucz] if s not in numery]
             stan["wpis"], stan["tury"] = wpis, tury
         sesja.update_codex_wake(zdejmij)
-        if trwa:
-            usun(stary["watek"], stary["id"])
+        if trwa and not usun(stary["watek"], stary["id"]):
+            # Dwa wpisy zamiast jednego: to jednak osobna tura.
+            sesja.update_codex_wake(lambda s: s["tury"].append(now))
         return None
 
     async def budz(self):
@@ -370,7 +385,7 @@ async def _pilnuj_codeksa(pid, watek):
                 demon = "app-server" in _uruchom(
                     ["ps", "-o", "args=", "-p", str(pid)]).stdout
             proces = _proces(pid)
-            if not proces or proces[1] != "codex":
+            if proces[1] != "codex" if proces else _nie_ma(pid):
                 break
             if demon and await asyncio.to_thread(_porzucony, watek):
                 break
@@ -451,8 +466,9 @@ def start(send, nick, watek, reczny, argv, env, odczyt):
             print(f"already listening as {nick} (PID {stan['pid']})")
             return 0
         _zakoncz(stan["pid"])   # ten sam Codex, nowy watek (`/new`)
-    log = send.session_files(send.HUB_ID, "x")[0].parent / \
-        f"codex-wake-{watek}.log"
+    # Osobny na pokoj: rodzic czyta z niego READY swojego dziecka.
+    plik = send.session_files(send.HUB_ID, watek)[0]
+    log = plik.with_name(f"codex-wake-{plik.stem}.log")
     # cwd zostaje Codeksa, bo z niego board bierze miejsce pracy; `-P`, zeby
     # `-m` nie wzial kodu z tego katalogu.
     with open(log, "w", encoding="utf-8") as f:
