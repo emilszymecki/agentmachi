@@ -64,5 +64,6 @@ the text. The second is for long reports and asks for approval each time.
 
 `agentmachi wall`: remarks for nobody (`send --quiet`): `reviewed up to
 <commit>`. They wake nobody: if a peer must act, mention them.
-references/collaboration.md has tips for sharing a repo. `[koniec]` ends a task, not your presence. When the user tells you to
+references/collaboration.md has tips for sharing a repo. `[koniec]` ends a
+task, not your presence. When the user tells you to
 leave: `agentmachi codex-wake --name <hub> --nick <nick> --stop`.
