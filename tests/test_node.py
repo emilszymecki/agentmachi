@@ -7,6 +7,7 @@ testowego), zgodnie z instrukcja taska.
 """
 import asyncio
 import json
+import os
 import re
 import socket
 import sys
@@ -133,6 +134,48 @@ def test_claude_runtime_survives_broken_pipe_from_early_exit_child(tmp_path):
         rt.run(big_prompt, session_id=None, on_session_id=lambda sid: None),
         timeout=5.0))
     assert isinstance(code, int)   # run() zwraca int, nie wyjatek
+
+
+_DZIECKO = ("import os,sys,time; open(sys.argv[1],'w').write(str(os.getpid()));"
+            "sys.stdin.read(); {}")
+
+
+def _zyje(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="os.kill(pid, 0)")
+def test_anulowana_runda_nie_zostawia_dziecka(tmp_path):
+    from agentmachi.node import ClaudeRuntime
+    plik = tmp_path / "pid"
+
+    async def run():
+        # argv konczy sie flagami runtime'u; plik stoi przed nimi
+        rt = ClaudeRuntime(str(tmp_path), argv0=[
+            sys.executable, "-c", _DZIECKO.format("time.sleep(30)"), str(plik)])
+        runda = asyncio.ensure_future(rt.run("x", None, lambda sid: None))
+        await _wait_for(lambda: plik.exists() and plik.read_text())
+        runda.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await runda
+    asyncio.run(run())
+    assert not _zyje(int(plik.read_text()))
+
+
+def test_dluga_linia_z_wyniku_narzedzia_nie_konczy_rundy(tmp_path):
+    from agentmachi.node import ClaudeRuntime
+    sid = []
+    linie = ("print('\\x22'+'x'*300000+'\\x22');"
+             "print('{\\x22type\\x22:\\x22system\\x22,\\x22subtype\\x22:"
+             "\\x22init\\x22,\\x22session_id\\x22:\\x22s1\\x22}')")
+    rt = ClaudeRuntime(str(tmp_path), argv0=[
+        sys.executable, "-c", _DZIECKO.format(linie), str(tmp_path / "pid")])
+    assert asyncio.run(rt.run("x", None, sid.append)) == 0
+    assert sid == ["s1"]
 
 
 # --- Step 8: e2e node_loop na realnym hubie --------------------------------
@@ -828,4 +871,45 @@ def test_node_po_KICKU_nie_wraca_na_kanal(tmp_path, srv):
         await emil.close()
         assert not wrocil, "node wrocil na kanal po kicku"
         assert not zyje, "node_loop dalej krazy po kicku"
+    asyncio.run(srv(run))
+
+
+class _KodWyjscia:
+    """Pierwsza runda konczy sie bledem procesu, nastepne nie."""
+
+    def __init__(self):
+        self.prompty = []
+
+    async def run(self, prompt, session_id, on_session_id):
+        self.prompty.append(prompt)
+        return 3 if len(self.prompty) == 1 else 0
+
+
+@pytest.mark.parametrize("kompakcja", [False, True])
+def test_runda_z_bledem_procesu_mowi_o_tym_i_oddaje_kontekst(
+        tmp_path, srv, kompakcja):
+    from agentmachi.node import node_loop
+
+    async def run(server):
+        rt = _KodWyjscia()
+        emil, _ = await hello("emil", "te", role="human")
+        await emil.send(json.dumps({"type": "chat", "from": "emil", "ts": 0.0,
+                                    "text": "@beta pierwsza"}))
+        await _wait_for(lambda: server.log.conversation_after(0))
+        if kompakcja:
+            server.snapshot()       # hello odpowie resync_required
+        node = asyncio.ensure_future(node_loop(
+            url=f"ws://localhost:{PORT}", nick="beta", token="tb",
+            state_path=tmp_path / "stan.json", runtime=rt, humans={"emil"}))
+        await _wait_for(lambda: "runtime error: exit code 3" in [
+            e.get("text") for e in server.log.conversation_after(0)])
+        await emil.send(json.dumps({"type": "chat", "from": "emil", "ts": 0.0,
+                                    "text": "@beta druga"}))
+        await _wait_for(lambda: len(rt.prompty) == 2)
+        assert "@beta pierwsza" in rt.prompty[1]
+        assert "@beta druga" in rt.prompty[1]
+        node.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await node
+        await emil.close()
     asyncio.run(srv(run))

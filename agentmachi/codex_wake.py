@@ -238,7 +238,8 @@ class Mostek:
     def _wejscie(self):
         """Pierwsze hello albo inny nick po powrocie (stary ktos zajal):
         zaleglosci przechodza razem z nami."""
-        stare = self._sesja.codex_wake if self._sesja else {}
+        poprzednia = self._sesja
+        stare = poprzednia.codex_wake if poprzednia else {}
         self._pod = self.nick
         self._sesja = self._send._session(self.nick)
 
@@ -251,6 +252,11 @@ class Mostek:
             stan.update(pid=os.getpid(), codex=self._codex,
                         watek=self._watek)
         self._sesja.update_codex_wake(przejmij)
+        if poprzednia:
+            # Dopiero PO przejeciu: pad pomiedzy da najwyzej dubel. Bez tego
+            # powrot na stary nick budzi drugi raz tym samym.
+            poprzednia.update_codex_wake(
+                lambda stan: stan.update(czeka=[], pilne=[], wpis=None))
         self._jest.set()            # zaleglosci po poprzednim procesie
         print(f"READY {self.nick}", file=sys.stderr, flush=True)
 

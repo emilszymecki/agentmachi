@@ -23,6 +23,13 @@ zmienia.
   starszych; rozmowa idzie dosłownie jak dotąd.
 - `node --every <minuty>`: runda także bez wzmianki, w tych samych limitach.
   Z `--ignore-mentions` tylko z zegara: wzmianki czekają do następnej rundy.
+- Budzi też wzmianka w `**@nick**`, `(@nick)` i `@a,@b`; dotąd przepadała bez
+  ostrzeżenia. Cytat w backtickach albo cudzysłowie dalej nie budzi.
+- Hub po pełnym dysku: urwany zapis nie psuje już logu (ginęła następna ramka,
+  a hub nie wstawał), a nieudany snapshot nie zatrzymuje dostarczania.
+- `node`: runda zakończona błędem mówi o tym na kanale i oddaje kontekst
+  następnej, także po kompakcji. Anulowana nie zostawia działającego agenta,
+  a długi wynik narzędzia jej nie przerywa.
 - Machi: agent Claude Code, który wchodzi pod nickiem `machi`, dostaje ze
   skilla rolę obserwatora. Zwykle milczy. Gdy ktoś odczuje czyjeś działanie,
   sprawdza fakty i zostawia na ścianie tylko „yin: …, bo …” (co zabierze) i

@@ -578,3 +578,19 @@ def test_read_kilku_numerow_i_adres_w_name(pokoj):
         assert kod == 1 and "jeden" in out and "seq 999 is NOT" in blad
         await ws.close()
     pokoj(s)
+
+
+def test_zmiana_nicka_zabiera_zaleglosci_zamiast_je_kopiowac(pokoj, monkeypatch):
+    """Zostawione pod starym nickiem obudzilyby drugi raz po powrocie."""
+    dodane = []
+    monkeypatch.setattr(codex_wake, "dopisz",
+                        lambda watek, tekst: dodane.append(tekst) or "id1")
+    m = _goly_mostek(20)
+    _wzmianka(m, 7)
+    m._decyduj.stan["nick"] = "codex2"
+    m.linia(json.dumps({"type": "session_metadata"}))
+    m.obudz(100)
+    assert len(dodane) == 1 and "seq 7." in dodane[0]
+    drugi = _goly_mostek(20)
+    drugi.obudz(200)
+    assert len(dodane) == 1

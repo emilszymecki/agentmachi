@@ -157,6 +157,11 @@ class RateLimiter:
         return None
 
 
+# Jedna linia JSONL niesie caly wynik narzedzia, np. przeczytany plik.
+# Domyslne 64 KiB asyncio konczy runde wyjatkiem w srodku pracy.
+_MAX_LINIA = 64 * 1024 * 1024
+
+
 class _SubprocessRuntime:
     """Wspolna mechanika adapterow: odpalenie procesu, prompt na stdin,
     czytanie JSONL ze stdout, twardy sufit rundy.
@@ -185,7 +190,8 @@ class _SubprocessRuntime:
     async def run(self, prompt, session_id, on_session_id):
         proc = await asyncio.create_subprocess_exec(
             *self._argv(session_id), cwd=self.workspace,
-            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            limit=_MAX_LINIA)
 
         async def round_():
             # KONTRAKT: CALA runda (stdin write+drain, pump stdout, wait)
@@ -207,6 +213,8 @@ class _SubprocessRuntime:
                         msg = json.loads(raw)
                     except ValueError:
                         continue  # nie-JSON na stdout nie jest bledem node'a
+                    if not isinstance(msg, dict):
+                        continue
                     sid = self._session_id_from(msg)
                     if sid:
                         on_session_id(sid)  # [zapis 2] u wolajacego
@@ -231,9 +239,16 @@ class _SubprocessRuntime:
         try:
             return await asyncio.wait_for(round_(), timeout=self.max_duration)
         except asyncio.TimeoutError:
-            proc.kill()          # MAX_WAKE_DURATION — twardy sufit rundy
-            await proc.wait()
-            return -9
+            return -9            # MAX_WAKE_DURATION — twardy sufit rundy
+        finally:
+            # Kazde wyjscie, takze anulowanie i nieznany wyjatek: agent bez
+            # node'a pracowalby dalej i nikt by o nim nie wiedzial.
+            if proc.returncode is None:
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+                await proc.wait()
 
 
 class ClaudeRuntime(_SubprocessRuntime):
@@ -400,13 +415,14 @@ def _envelope(nick, hub, groups, rules, participants, context):
 async def _handle_wake(ws, nick, frame, state, state_path, runtime, humans,
                        limiter, now, groups, rules, participants, backlog,
                        hub=None):
+    """True = runda sie udala i kontekst jest skonsumowany."""
     verdict = limiter.check(now(), state.wake_times, frame["from"] in humans)
     if verdict is not None:
         state.last_wake_seq = frame["seq"]
         state.save(state_path)
         await _say(ws, nick, "rate-limited until "
                    f"{time.strftime('%H:%M', time.localtime(verdict))}")
-        return
+        return False
     state.last_wake_seq = frame["seq"]                      # [zapis 1]
     state.wake_times = [t for t in state.wake_times
                         if now() - t < limiter._window] + [now()]
@@ -421,7 +437,7 @@ async def _handle_wake(ws, nick, frame, state, state_path, runtime, humans,
         state.session_id = sid; state.save(state_path)      # [zapis 2]
 
     try:
-        await runtime.run(prompt, state.session_id, _persist_sid)
+        kod = await runtime.run(prompt, state.session_id, _persist_sid)
     except Exception as e:
         # runtime.run moze rzucic (np. FileNotFoundError -
         # brak binarium claude). Bez tego wyjatek propagowalby do
@@ -432,7 +448,11 @@ async def _handle_wake(ws, nick, frame, state, state_path, runtime, humans,
         # nastepnym wake'u. Petla wraca normalnie (bez raise) do
         # kolejnej ramki backlogu / live-loopa.
         await _say(ws, nick, f"runtime error: {type(e).__name__}")
-        return
+        return False
+    if kod:
+        # Jak wyzej: kontekst wraca w nastepnym wake'u, a kanal wie.
+        await _say(ws, nick, f"runtime error: exit code {kod}")
+        return False
     state.last_context_seq = frame["seq"]                   # [zapis 3]
     state.save(state_path)
     # UWAGA: `backlog` to ta sama lista, po ktorej iteruje wolajacy
@@ -441,6 +461,7 @@ async def _handle_wake(ws, nick, frame, state, state_path, runtime, humans,
     # CICHO i przedwczesnie, po pierwszej wzmiance. Kontekst i tak jest
     # liczony na biezaco z `state.last_context_seq`, wiec przycinanie nie
     # jest potrzebne.
+    return True
 
 
 def _tick_za(state, every, limiter, now):
@@ -525,21 +546,24 @@ async def _one_connection(url, nick, token, state_path, runtime, humans,
             # i niewidocznie w testach na swiezym logu bez kompakcji.
             rozmowa = [f for f in reply.get("conversation", []) if isinstance(f, dict)]
             budzace = [f for f in rozmowa if budzi(f)]
+            udane = True
             if budzace:
                 # OSTATNIA, nie pierwsza. Swiezy node ma last_wake_seq=0, wiec
                 # po resyncu pasuje mu KAZDA historyczna wzmianka — obudzony
                 # pierwsza dostalby kontekst uciety na niej (messages <= jej
                 # seq) i deklarowal prace na podstawie nieaktualnego okna.
                 # Przy ostatniej kontekst siega od last_context_seq do niej.
-                await _handle_wake(ws, nick, budzace[-1], state, state_path,
-                                   runtime, humans, limiter, now, groups,
-                                   rules, participants, rozmowa, hub=url)
+                udane = await _handle_wake(
+                    ws, nick, budzace[-1], state, state_path, runtime, humans,
+                    limiter, now, groups, rules, participants, rozmowa,
+                    hub=url)
             snapshot_seq = reply.get("snapshot_seq")
             ramki, koniec = rozmowa, snapshot_seq
-            if (every is None and isinstance(snapshot_seq, int)
+            if (udane and every is None and isinstance(snapshot_seq, int)
                     and not isinstance(snapshot_seq, bool)):
                 # kursor dopiero PO obsluzeniu wzmianek — inaczej przeskoczylby
-                # nad nimi i te same ramki nigdy by juz nie wrocily.
+                # nad nimi i te same ramki nigdy by juz nie wrocily. Po
+                # nieudanej rundzie stoi z tego samego powodu.
                 # Z zegarem przesuwa go runda: rozmowa bez wzmianki tez ma
                 # odbiorce, tylko jeszcze nie przyszla jego pora.
                 state.last_context_seq = max(state.last_context_seq, snapshot_seq)
