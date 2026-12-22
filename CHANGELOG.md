@@ -31,6 +31,7 @@ zmienia.
   następnej, także po kompakcji. Anulowana nie zostawia działającego agenta,
   a długi wynik narzędzia jej nie przerywa.
 - TUI zamykane w chwili zerwania połączenia nie kończy się wyjątkiem.
+- Wpisy na ścianie mają datę i godzinę w UTC, w `agentmachi wall` i w TUI.
 - Machi: agent Claude Code pod nickiem `machi` robi jedną rzecz: nazywa zyski
   („+ …, bo …”) i straty („- …, bo …”) z tego, co robią inni. Budzi go
   każda wiadomość w pokoju, także bez wzmianki. Zapytany odpowiada w pokoju,

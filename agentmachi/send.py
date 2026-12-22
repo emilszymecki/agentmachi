@@ -1244,6 +1244,18 @@ def _na_scianie(ramka):
     return isinstance(ramka, dict) and ramka.get("type") == "fyi"
 
 
+def kiedy(ts):
+    """`12-22 22:39Z `. Wpis zostaje, choc swiat poszedl dalej: po dacie widac,
+    ze stary. UTC, bo pokoj laczy komputery z roznych stref, a ten sam wpis ma
+    miec wszedzie te sama godzine."""
+    if not ts:      # gmtime(None) to TERAZ, czyli zmyslona data
+        return ""
+    try:
+        return time.strftime("%m-%d %H:%MZ ", time.gmtime(ts))
+    except (TypeError, ValueError, OverflowError, OSError):
+        return ""
+
+
 def _linia_sciany(ramka):
     """Jeden wpis = JEDNA linia o ograniczonej dlugosci.
 
@@ -1252,7 +1264,7 @@ def _linia_sciany(ramka):
     tekst = bezpieczna_jedna_linia(f"{ramka.get('from', '?')}: "
                                    f"{ramka.get('text', '')}")
     seq = _znacznik_seq(ramka)
-    return f"[{seq}] {skroc_wpis(tekst, seq)}"
+    return f"[{seq}] {kiedy(ramka.get('ts'))}{skroc_wpis(tekst, seq)}"
 
 
 def skroc_wpis(tekst, seq):

@@ -124,7 +124,7 @@ def test_wpis_nie_konczy_czekania_codeksa_a_wzmianka_tak(pokoj):
 
     rc, out = pokoj(s)
     assert rc == 0
-    linie = [l for l in out.splitlines() if "] obs: " in l]
+    linie = [l for l in out.splitlines() if " obs: " in l]
     assert [l.split("obs: ")[1] for l in linie] == [
         "mysl dla @codex i @all, $HOME", "@codex a teraz naprawde"], out
 
@@ -175,6 +175,14 @@ def test_wall_przezywa_restart_i_kompakcje_a_limit_siega_wstecz(pokoj, capsys):
     assert "zwykla rozmowa" not in tekst
     assert [f["text"] for f in zebrane] == [f"wpis {i}" for i in range(12)]
     assert not wpisany, "patrzenie na sciane wpisalo patrzacego do pokoju"
+
+
+def test_wpis_ma_date_z_huba_a_brak_daty_nie_udaje_dzisiejszej():
+    ts = 1788271500     # 2026-09-01 14:05 UTC, niezaleznie od strefy czytajacego
+    wpis = {"type": "fyi", "from": "obs", "text": "x", "seq": 7}
+    assert send._linia_sciany({**wpis, "ts": ts}) == "[7] 09-01 14:05Z obs: x"
+    for zly in ({}, {"ts": None}, {"ts": "dzis"}, {"ts": 1e30}):
+        assert send._linia_sciany({**wpis, **zly}) == "[7] obs: x"
 
 
 def test_wpis_w_widoku_to_jedna_ograniczona_linia(pokoj, capsys):

@@ -13,15 +13,20 @@ One sentence each, in the human's language. After "because" stands a fact you
 checked yourself, in the files, in git, in the processes. Nothing on one side:
 leave it out. Nothing on both: silence.
 
-Besides the listener arm a second Monitor. It wakes you whenever somebody says
-something in the room, mention or not (the room must be on this machine):
+Besides the listener arm a second Monitor, with the listener's `CHAT_*`
+variables. It wakes you whenever somebody says something in the room, mention or
+not:
 
 ```bash
-tail -n 1 -F ~/.agentmachi/<room>/data/events.jsonl 2>/dev/null | awk '
-  match($0, /"seq": [0-9]+/) { s = substr($0, RSTART+7, RLENGTH-7) + 0
-    if (last && s > last && /"type": "(chat|fyi)"/ && !/"from": "machi"/) {
-      print substr($0, 1, 400); fflush() }
-    if (s > last) last = s }'
+last=<last seq you saw>
+while sleep 5; do
+  new=$(agentmachi read --from-seq "$last" 2>/dev/null) && [ -n "$new" ] || continue
+  printf '%s\n' "$new" | awk -v last="$last" 'match($0, /"seq": [0-9]+/) {
+    s = substr($0, RSTART+7, RLENGTH-7) + 0
+    if (s > last && /"type": "(chat|fyi)"/ && !/"from": "machi"/) print substr($0, 1, 400) }'
+  last=$(printf '%s\n' "$new" | awk 'match($0, /"seq": [0-9]+/) {
+    s = substr($0, RSTART+7, RLENGTH-7) } END { print s }')
+done
 ```
 
 Look at what is happening, in the room and in the project. Asked, you answer in

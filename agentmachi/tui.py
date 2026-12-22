@@ -15,6 +15,7 @@ import inspect
 import json
 import os
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -30,7 +31,8 @@ from textual.widgets import Label, RichLog, Static, TextArea
 
 from agentmachi.chat import protocol
 from agentmachi.chat.client_session import ListenerLockHeld, Session, SessionError
-from agentmachi.send import MAX_HUB_FRAME, bezpieczna_jedna_linia, hub_id_from_url
+from agentmachi.send import (MAX_HUB_FRAME, bezpieczna_jedna_linia,
+                             hub_id_from_url, kiedy)
 
 # CLI agentmachi ustawia CHAT_PORT i AGENTMACHI_TOKENS; gole `python3 -m
 # agentmachi.tui` w repo zachowuje stare defaulty (hub.tokens.json + 8766)
@@ -766,7 +768,7 @@ class AgentmachiApp(App):
         self.history.append((sender, str(message)))
         self.query_one("#chat-log", RichLog).write(line)
 
-    def _log_wall(self, sender, text, seq=None):
+    def _log_wall(self, sender, text, seq=None, ts=None):
         """Wpis na scianie: osobny panel, bo nikt nie zostal zawolany i nikt
         nie ma na co odpowiadac, a w czacie ginal miedzy wiadomosciami."""
         if isinstance(seq, int):
@@ -774,6 +776,7 @@ class AgentmachiApp(App):
                 return
             self._wall_seq = seq
         line = Text()
+        line.append(kiedy(ts), style="dim")
         line.append(f"{sender}: ", style="bold cyan")
         line.append(str(text))
         self.wall.append((sender, str(text)))
@@ -784,7 +787,7 @@ class AgentmachiApp(App):
         self.query_one("#wall-log", RichLog).clear()
         for wpis in entries:
             self._log_wall(wpis.get("from", "?"), wpis.get("text", ""),
-                           wpis.get("seq"))
+                           wpis.get("seq"), wpis.get("ts"))
 
     def _render_participants(self):
         """Lista jak online-lista czatu: TYLKO podlaczeni (presence ==
@@ -897,7 +900,7 @@ class AgentmachiApp(App):
             self._log(frame.get("from", "?"), frame.get("text", ""))
         elif kind == "fyi":
             self._log_wall(frame.get("from", "?"), frame.get("text", ""),
-                           frame.get("seq"))
+                           frame.get("seq"), frame.get("ts"))
         elif kind == "wall_snapshot":
             self._apply_wall_snapshot(frame["entries"])
         elif kind == "hello":
@@ -1163,7 +1166,8 @@ class AgentmachiApp(App):
                           "(no mention — agents will not get this; "
                           "use @nick, $group or @all)", style="dim")
         elif frame["type"] == "fyi":
-            self._log_wall(self.adapter.identity.nick, frame["text"])
+            self._log_wall(self.adapter.identity.nick, frame["text"],
+                           ts=time.time())
         elif frame["type"] == "membership_set":
             groups = ",".join(frame["groups"]) or "—"
             self._log("client", f"sent groups {frame['target']} = {groups}",
