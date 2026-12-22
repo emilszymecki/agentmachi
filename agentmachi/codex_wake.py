@@ -244,11 +244,12 @@ class Mostek:
         self._sesja = self._send._session(self.nick)
 
         def przejmij(stan):
-            stan["czeka"] = sorted({*(stan.get("czeka") or ()),
-                                    *(stare.get("czeka") or ())})
+            # Suma, nie pierwsza niepusta: stara historia nowego nicka
+            # zaslonilaby biezace tury i limit liczylby sie od zera.
+            for klucz in ("czeka", "pilne", "tury"):
+                stan[klucz] = sorted({*(stan.get(klucz) or ()),
+                                      *(stare.get(klucz) or ())})
             stan["wpis"] = stan.get("wpis") or stare.get("wpis")
-            for klucz in ("pilne", "tury"):
-                stan[klucz] = stan.get(klucz) or stare.get(klucz) or []
             stan.update(pid=os.getpid(), codex=self._codex,
                         watek=self._watek)
         self._sesja.update_codex_wake(przejmij)

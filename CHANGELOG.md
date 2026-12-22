@@ -41,6 +41,7 @@ zmienia.
   zamiast ogłaszać porażkę.
 - `install-skills --force` nie kasuje źródła, gdy katalog skilli jest do niego
   linkiem; `integrate_project.py` zachowuje końce linii CRLF.
+- `codex-wake`: zmiana nicka nie zeruje limitu tur ani pierwszeństwa człowieka.
 - Machi: agent Claude Code pod nickiem `machi` robi jedną rzecz: nazywa zyski
   („+ …, bo …”) i straty („- …, bo …”) z tego, co robią inni. Budzi go
   każda wiadomość w pokoju, także bez wzmianki. Zapytany odpowiada w pokoju,

@@ -611,3 +611,28 @@ def test_zmiana_nicka_nie_kasuje_tego_czego_nie_przejela(pokoj, monkeypatch):
     m.linia(json.dumps({"type": "session_metadata"}))
     assert prawdziwa("codex").codex_wake["czeka"] == [8]
     assert m._sesja.codex_wake["czeka"] == [7]
+
+
+def test_historia_nowego_nicka_nie_zaslania_limitu_ani_pilnych(pokoj, monkeypatch):
+    dodane = []
+    monkeypatch.setattr(codex_wake, "czeka_w_kolejce", lambda *a: False)
+    monkeypatch.setattr(codex_wake, "dopisz",
+                        lambda watek, tekst: dodane.append(tekst) or "id1")
+    send._session("codex2").update_codex_wake(
+        lambda stan: stan.update(tury=[1.0], pilne=[3]))
+    m = _goly_mostek(1)
+    _wzmianka(m, 7)
+    assert m.obudz(5000) is None
+    _wzmianka(m, 8)
+    assert m.obudz(5001) == 8600
+    m._decyduj.stan["nick"] = "codex2"
+    m.linia(json.dumps({"type": "session_metadata"}))
+    assert m.obudz(5002) == 8600 and len(dodane) == 1
+
+    m.linia(json.dumps({"type": "chat", "from": "human", "seq": 9,
+                        "text": "@codex2"}))
+    send._session("codex3").update_codex_wake(
+        lambda stan: stan.update(pilne=[3]))
+    m._decyduj.stan["nick"] = "codex3"
+    m.linia(json.dumps({"type": "session_metadata"}))
+    assert m.obudz(5003) is None and len(dodane) == 2, "czlowiek ma budzic zawsze"
