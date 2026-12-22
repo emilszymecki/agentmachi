@@ -290,3 +290,14 @@ def test_pod_claude_code_listen_NIE_ostrzega_o_skillu_codexa(tmp_path,
     assert _listen_przez_cli(monkeypatch, tmp_path) == 0
     assert "--harness codex --force" in capsys.readouterr().err, \
         "poza Claude Code stary skill Codexa ma byc zgloszony jak dotad"
+
+
+def test_nadpisanie_przez_link_do_zrodla_nie_kasuje_zrodla(tmp_path, monkeypatch):
+    skille = tmp_path / "skills"
+    (skille / "claude" / "s1").mkdir(parents=True)
+    (skille / "claude" / "s1" / "SKILL.md").write_text("moje")
+    monkeypatch.setattr(skills_install, "zrodlo", lambda h: skille / h)
+    link = tmp_path / "link"
+    link.symlink_to(skille / "claude")
+    assert skills_install.zainstaluj("claude", link, nadpisz=True) == []
+    assert (skille / "claude" / "s1" / "SKILL.md").read_text() == "moje"

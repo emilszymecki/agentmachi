@@ -63,6 +63,8 @@ def zainstaluj(harness: str, cel: Path, nadpisz: bool = False) -> list[str]:
                 continue
             if docelowy.is_symlink():
                 docelowy.unlink()
+            elif docelowy.samefile(skill):
+                continue    # caly `cel` jest linkiem do zrodla: rmtree by je zjadl
             else:
                 shutil.rmtree(docelowy)
         shutil.copytree(

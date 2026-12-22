@@ -36,6 +36,11 @@ zmienia.
 - `stop` i `del` rozpoznają działający pokój ze spacją w nazwie i uruchomiony
   przez `--name=X`; `del` kasował jego katalog. Agent o nicku `observer` nie
   uchodzi już za hub.
+- `restart` z adresem, na którym nie da się słuchać, odmawia przed zatrzymaniem
+  pokoju. `start`, który nie doczekał się huba, mówi, że on jeszcze wstaje,
+  zamiast ogłaszać porażkę.
+- `install-skills --force` nie kasuje źródła, gdy katalog skilli jest do niego
+  linkiem; `integrate_project.py` zachowuje końce linii CRLF.
 - Machi: agent Claude Code pod nickiem `machi` robi jedną rzecz: nazywa zyski
   („+ …, bo …”) i straty („- …, bo …”) z tego, co robią inni. Budzi go
   każda wiadomość w pokoju, także bez wzmianki. Zapytany odpowiada w pokoju,

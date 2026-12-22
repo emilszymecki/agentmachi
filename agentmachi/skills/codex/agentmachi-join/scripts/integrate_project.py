@@ -180,7 +180,7 @@ def _zapisz_atomowo(sciezka, tresc):
 
     fd, tmp = tempfile.mkstemp(dir=str(sciezka.parent), prefix=".agentmachi-")
     try:
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
             f.write(tresc)
             f.flush()
             os.fsync(f.fileno())
@@ -190,6 +190,16 @@ def _zapisz_atomowo(sciezka, tresc):
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+
+
+def _wczytaj(sciezka):
+    """(treść z `\\n`, koniec linii pliku). Plik w całości CRLF taki zostaje;
+    mieszanego nie ujednolicamy, bo cudze linie nie są nasze."""
+    with open(sciezka, encoding="utf-8", newline="") as f:
+        tekst = f.read()
+    if "\r\n" in tekst and "\n" not in tekst.replace("\r\n", ""):
+        return tekst.replace("\r\n", "\n"), "\r\n"
+    return tekst, "\n"
 
 
 def _sprawdz_cel(sciezka):
@@ -253,7 +263,7 @@ def main(argv=None):
         try:
             _sprawdz_cel(sciezka)
             istnieje = sciezka.exists()
-            stary = sciezka.read_text() if istnieje else ""
+            stary, eol = _wczytaj(sciezka) if istnieje else ("", "\n")
             # Walidacja markerow obowiazuje TAKZE przy --remove: podwojny blok
             # usuwany "czesciowo" zostawia sierote w cudzym pliku.
             _sprawdz_markery(nazwa, stary)
@@ -262,7 +272,7 @@ def main(argv=None):
             print("agentmachi: nothing was written — check ALL target files "
                   "before trying again", file=sys.stderr)
             return 1
-        except OSError as e:
+        except (OSError, UnicodeDecodeError) as e:
             print(f"agentmachi: cannot read {nazwa}: {e}", file=sys.stderr)
             return 1
 
@@ -278,11 +288,11 @@ def main(argv=None):
         else:
             nowy = zastosuj(stary, nazwa)
         if nowy != stary:
-            plan.append((nazwa, sciezka, stary, nowy))
+            plan.append((nazwa, sciezka, stary, nowy, eol))
 
     # FAZA 2 — zapis albo podglad. Tu juz nic nie moze byc odrzucone.
     zmiany = len(plan)
-    for nazwa, sciezka, stary, nowy in plan:
+    for nazwa, sciezka, stary, nowy, eol in plan:
         # `--remove` na pliku, ktorego CALA tresc byla naszym blokiem, zostawial
         # plik 0-BAJTOWY. Instalator, ktorego obietnica brzmi "odwracalny",
         # zostawial wiec slad w cudzym drzewie — widoczny dopiero jako
@@ -301,7 +311,7 @@ def main(argv=None):
                 sciezka.unlink()
                 print(f"[removed] {sciezka}")
             else:
-                _zapisz_atomowo(sciezka, nowy)
+                _zapisz_atomowo(sciezka, nowy.replace("\n", eol))
                 print(f"[written] {sciezka}")
         elif kasujemy:
             # Diff do pustego pliku czyta sie jak "wyczyszcze zawartosc",

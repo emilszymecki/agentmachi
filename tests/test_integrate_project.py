@@ -12,7 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent
                      / "agentmachi" / "skills" / "claude"
                      / "agentmachi-join" / "scripts"))
 
-import integrate_project as ip
+import integrate_project as ip  # noqa: E402
+import pytest  # noqa: E402
 
 
 def test_podglad_niczego_nie_zapisuje(tmp_path, capsys):
@@ -497,3 +498,27 @@ def test_obie_kopie_instalatora_sa_IDENTYCZNE():
             codex.decode().splitlines(keepends=True),
             fromfile="claude", tofile="codex"))
     )
+
+
+@pytest.mark.parametrize("tresc", [
+    b"# Projekt\r\nzasada\r\n", b"# Projekt\nzasada\n", b"a\r\nb\nc\r\n",
+    "za\u017c\u00f3\u0142\u0107\r\n".encode()])
+def test_cudze_konce_linii_przezywaja_wpiecie_i_wypiecie(tmp_path, tresc):
+    plik = tmp_path / "AGENTS.md"
+    plik.write_bytes(tresc)
+    assert ip.main([str(tmp_path), "--apply"]) == 0
+    po = plik.read_bytes()
+    assert po.startswith(tresc)
+    if b"\n" not in tresc.replace(b"\r\n", b""):
+        assert b"\n" not in po.replace(b"\r\n", b""), "blok ma inne konce linii"
+    assert ip.main([str(tmp_path), "--apply"]) == 0
+    assert plik.read_bytes() == po
+    assert ip.main([str(tmp_path), "--remove", "--apply"]) == 0
+    assert plik.read_bytes() == tresc
+
+
+def test_plik_nie_w_utf8_zostaje_nietkniety(tmp_path, capsys):
+    plik = tmp_path / "AGENTS.md"
+    plik.write_bytes(b"\xff\xfe zle")
+    assert ip.main([str(tmp_path), "--apply"]) == 1
+    assert plik.read_bytes() == b"\xff\xfe zle"

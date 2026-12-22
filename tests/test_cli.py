@@ -1,7 +1,7 @@
 import argparse
-import argparse
 import json
 import os
+import socket
 import stat
 import time
 from pathlib import Path
@@ -3669,3 +3669,38 @@ def test_del_nie_rusza_katalogu_pod_zywym_hubem_o_nieznanej_nazwie(
     ok, komunikat = cli.delete_hub("p1", "p1")
     assert ok is skasowany, komunikat
     assert cli.hub_dir("p1").exists() is not skasowany
+
+
+@pytest.mark.parametrize("zly", ["bind", "port"])
+def test_restart_na_zly_adres_nie_zatrzymuje_pokoju(home, monkeypatch, zly):
+    from agentmachi import cli
+    cli.ensure_hub("p1", 45991)
+    (cli.hub_dir("p1") / "hub.pid").write_text("4242")
+    monkeypatch.setattr(cli, "_cmdline_of",
+                        lambda pid: "/x/agentmachi serve --name p1 --port 45991")
+    monkeypatch.setattr(cli.os, "kill", lambda *a: pytest.fail(f"ubity: {a}"))
+    with socket.socket() as obcy:
+        obcy.bind(("127.0.0.1", 0))
+        obcy.listen()
+        args = argparse.Namespace(
+            name="p1", all=False,
+            bind="192.0.2.1" if zly == "bind" else None,
+            port=obcy.getsockname()[1] if zly == "port" else None)
+        with pytest.raises(cli.CliError, match="NOT restarted"):
+            cli.cmd_restart(args)
+
+
+def test_wolno_wstajacy_hub_zachowuje_adres_i_nie_jest_porazka(
+        home, monkeypatch, capsys):
+    from agentmachi import cli
+    monkeypatch.setattr(cli, "_spawn_detached", lambda argv, log: 4243)
+    monkeypatch.setattr(cli, "_wait_until_listening", lambda *a, **k: False)
+    monkeypatch.setattr(cli, "_port_accepts", lambda port, bind: False)
+    monkeypatch.setattr(
+        cli, "_cmdline_of", lambda pid: "/x/agentmachi serve --name p1"
+        if pid == 4243 else None)
+    monkeypatch.setattr(cli.os, "kill", lambda *a: pytest.fail(f"ubity: {a}"))
+    assert cli.main(["start", "--name", "p1", "--port", "45991"]) == 1
+    err = capsys.readouterr().err
+    assert "STILL STARTING" in err and "did NOT come up" not in err
+    assert cli.hub_port("p1") == 45991

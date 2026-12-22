@@ -14,6 +14,7 @@ Uklad ~/.agentmachi/<name>/:
 import argparse
 import asyncio
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -1447,6 +1448,34 @@ def _port_accepts(port, bind):
         return False
 
 
+def _blad_bindu(bind, port):
+    """Dlaczego nie da sie tu sluchac, albo None. Port 0 = sam adres.
+
+    Pytanie zadane PRZED ubiciem dzialajacego huba: po ubiciu ta sama
+    odpowiedz kosztuje pokoj."""
+    brak, udany = None, False
+    try:
+        adresy = socket.getaddrinfo(bind, port, type=socket.SOCK_STREAM,
+                                    flags=socket.AI_PASSIVE)
+        for rodzina, typ, proto, _, adres in adresy:
+            try:
+                with socket.socket(rodzina, typ, proto) as s:
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    if rodzina == socket.AF_INET6:
+                        s.setsockopt(socket.IPPROTO_IPV6,
+                                     socket.IPV6_V6ONLY, 1)
+                    s.bind(adres)
+            except OSError as e:
+                if e.errno != errno.EADDRNOTAVAIL:
+                    return e
+                brak = e
+            else:
+                udany = True
+    except (OSError, OverflowError) as e:
+        return e
+    return None if udany else brak
+
+
 READY_MARK = "chat server on"     # linia, ktora wypisuje NASZ serwer
 
 
@@ -1599,6 +1628,17 @@ def cmd_start(args):
         os.environ.pop(SPAWNED_BY_START, None)
     if not _wait_until_listening(10.0, pid=pid,
                                  log_path=log_path, log_from=log_before):
+        if _pid_is_our_hub(pid, args.name):
+            # Nie padl, tylko nie zdazyl. Cofniecie adresu klamaloby o hubie,
+            # ktory zaraz wstanie, a ubicie zabraloby pokoj wolnej maszynie.
+            # Gdy jednak padnie na bindzie, adres cofnie `serve`.
+            print(f"agentmachi: room {args.name!r} is STILL STARTING (PID "
+                  f"{pid}), nothing confirmed yet.\n"
+                  f"  is it up:  agentmachi list\n"
+                  f"  full log:  {log_path}\n"
+                  f"  give up:   agentmachi stop --name {args.name}",
+                  file=sys.stderr)
+            return 1
         # Log czytamy PRZED cofnieciem — cofniecie potrafi zabrac katalog,
         # w ktorym ten log lezy, a czlowiek ma dostac powod, nie pusto.
         powod = ""
@@ -1692,6 +1732,16 @@ def cmd_restart(args):
             f"room {args.name!r} was NOT restarted and keeps running")
     pid = hub_pid(args.name)
     if pid is not None and _pid_is_our_hub(pid, args.name):
+        bind = getattr(args, "bind", None) or hub_bind(args.name)
+        port = getattr(args, "port", None)
+        # Ten sam port trzyma teraz nasz wlasny hub, wiec sprawdzamy tylko nowy.
+        nowy = port if port not in (None, hub_port(args.name)) else 0
+        blad = _blad_bindu(bind, nowy)
+        if blad is not None:
+            raise CliError(f"cannot listen on {bind}"
+                           f"{f':{nowy}' if nowy else ''}: {blad} — room "
+                           f"{args.name!r} was NOT restarted and keeps "
+                           f"running")
         os.kill(pid, signal.SIGTERM)
         print(f"agentmachi: stopping room {args.name!r} (PID {pid})...")
         deadline = time.monotonic() + STOP_WAIT
