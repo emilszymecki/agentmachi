@@ -228,24 +228,44 @@ def test_e2e_sciana_w_obie_strony_nie_budzi_agenta(tmp_path):
                 await ws.send(json.dumps({"type": "fyi", "from": "beta",
                                           "ts": 0.0, "text": "dziwne"}))
                 await _until(pilot,
-                             lambda: ("beta (wall)", "dziwne") in app.history,
-                             opis="wpis agenta oznaczony na ekranie")
+                             lambda: ("beta", "dziwne") in app.wall,
+                             opis="wpis agenta w panelu Wall")
                 wejscie = app.query_one("#message-input")
                 wejscie.focus()
                 await pilot.pause()
                 wejscie.text = "/wall @beta tylko mysle"
                 await pilot.press("enter")
                 await _until(
-                    pilot, lambda: ("Emil (wall)", "@beta tylko mysle")
-                    in app.history, opis="wlasny wpis na ekranie")
+                    pilot, lambda: ("Emil", "@beta tylko mysle")
+                    in app.wall, opis="wlasny wpis na ekranie")
                 await _until(pilot, lambda: any(
                     e.get("type") == "fyi" and e.get("from") == "Emil"
                     for e in server.log.replay()), opis="wpis w logu")
                 with pytest.raises(asyncio.TimeoutError):
                     await asyncio.wait_for(ws.recv(), 0.4)
-                assert app.history.count(
-                    ("Emil (wall)", "@beta tylko mysle")) == 1
+                assert app.wall == [("beta", "dziwne"),
+                                    ("Emil", "@beta tylko mysle")]
+                assert not [w for w in app.history if w in app.wall]
                 await ws.close()
+
+            # Ponowne otwarcie: kursor stoi juz ZA wpisami, a sciana ma byc.
+            # Wpis dodany pod nieobecnosc jest i w odczycie sciany, i w
+            # backlogu — na ekranie raz.
+            ws, _ = await _agent_hello(port)
+            await ws.send(json.dumps({"type": "fyi", "from": "beta",
+                                      "ts": 0.0, "text": "pod nieobecnosc"}))
+            for _ in range(100):
+                if any(e.get("text") == "pod nieobecnosc"
+                       for e in server.log.replay()):
+                    break
+                await asyncio.sleep(0.02)
+            app2, _ = _build_app(tmp_path, port)
+            async with app2.run_test() as pilot:
+                await _until(pilot, lambda: app2.connected, opis="powrot")
+                assert app2.wall == [("beta", "dziwne"),
+                                     ("Emil", "@beta tylko mysle"),
+                                     ("beta", "pod nieobecnosc")]
+            await ws.close()
         finally:
             await server.stop()
     asyncio.run(scenariusz())
