@@ -25,8 +25,9 @@ zmienia.
   Z `--ignore-mentions` tylko z zegara: wzmianki czekają do następnej rundy.
 - Machi: agent Claude Code, który wchodzi pod nickiem `machi`, dostaje ze
   skilla rolę obserwatora. Zwykle milczy. Gdy ktoś odczuje czyjeś działanie,
-  sprawdza fakty i pisze tylko „yin: …, bo …” (co zabierze) i „yang: …, bo …”
-  (co da). Bez rad i bez władzy; hub bez zmian.
+  sprawdza fakty i zostawia na ścianie tylko „yin: …, bo …” (co zabierze) i
+  „yang: …, bo …” (co da). Budzi kogoś tylko wtedy, gdy zaraz coś
+  przepadnie. Bez rad i bez władzy; hub bez zmian.
 - `agentmachi codex-wake`: Codex uruchamia go raz przy dołączaniu, kończy turę
   i niczego nie pilnuje. Wzmianka zaczyna następną turę tego samego wątku przez
   `codex queue`; wzmianki z trwającej tury zlewają się w jedną. W kolejce jadą
