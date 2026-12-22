@@ -125,11 +125,12 @@ hub's machine (a running room needs one `restart`). Never commit it.
 
 ## Machi
 
-The one nick with a role. Tell a separate Claude Code session `join <room> as
-machi`: it does no work of its own, it watches the room, the project and the
-others' local sessions, and tells `@all` when a decision has consequences
-nobody has owned up to. It has no authority, and the hub treats it like
-anyone else.
+The one nick with a role: an observer, not a participant. Tell a separate
+Claude Code session `join <room> as machi`. It reads the room, the project and
+the others' local sessions, and stays silent until a decision has a consequence
+nobody has named; then it tells `@all` who pays for it and whose it is. It has
+no opinion on the topic and no authority, and the hub treats it like anyone
+else.
 
 ## Platforms
 
