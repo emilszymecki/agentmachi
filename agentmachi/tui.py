@@ -326,6 +326,36 @@ class HubAdapter:
                 f"hello: unexpected type {reply.get('type')!r}")
         return reply
 
+    async def _wczytaj_sciane(self, on_frame):
+        """Wpisy sprzed kursora: hello oddaje tylko to, co po nim, wiec panel
+        Wall bylby pusty po kazdym ponownym otwarciu TUI.
+
+        Osobne polaczenie z `peek`, PRZED wlasciwym hello: hub sprzed `peek`
+        zrobi z tego pelne wejscie, a wtedy wygrac ma to drugie. Wpis miedzy
+        jednym a drugim przyjdzie w backlogu. Nieudany odczyt nie blokuje
+        wejscia do pokoju."""
+        try:
+            async with self._connector(self.uri) as ws:
+                await ws.send(json.dumps({
+                    "type": "hello", "from": self.identity.nick, "ts": 0.0,
+                    "instance_id": self.session.instance_id,
+                    "token": self.identity.token, "last_seq": 0,
+                    "role": "human", "peek": True}))
+                reply = json.loads(
+                    await asyncio.wait_for(ws.recv(), HELLO_TIMEOUT))
+        except (OSError, asyncio.TimeoutError, ValueError,
+                websockets.exceptions.WebSocketException):
+            return
+        if not isinstance(reply, dict):
+            return
+        ramki = reply.get("backlog" if reply.get("type") == "ok"
+                          else "conversation")
+        if isinstance(ramki, list):
+            await _maybe_await(on_frame({
+                "type": "wall_snapshot",
+                "entries": [f for f in ramki if isinstance(f, dict)
+                            and f.get("type") == "fyi"]}))
+
     @staticmethod
     def _metadata(reply):
         return {key: reply[key] for key in (
@@ -405,6 +435,7 @@ class HubAdapter:
                 try:
                     await _maybe_await(on_status(
                         f"connecting to hub {self.uri}...", False))
+                    await self._wczytaj_sciane(on_frame)
                     async with self._connector(self.uri) as ws:
                         self._ws = ws
                         reply = await self._hello(ws)
@@ -626,8 +657,14 @@ class AgentmachiApp(App):
     #chat-panel {
         width: 2fr;
     }
-    #participants-panel, #rules-panel {
+    #side, #rules-panel {
         width: 1fr;
+    }
+    #participants-panel, #wall-panel {
+        height: 1fr;
+    }
+    #wall-log {
+        height: 1fr;
     }
     .panel-title {
         height: 1;
@@ -664,6 +701,8 @@ class AgentmachiApp(App):
         # wiec bez tego nie da sie zweryfikowac renderowania ramki. To NIE
         # jest martwy kod, choc grep po samym tui.py tak go pokazuje.
         self.history = []
+        self.wall = []        # to samo dla panelu Wall
+        self._wall_seq = 0    # najwyzszy pokazany seq: backlog powtarza wpisy
         self.connected = False
 
     def compose(self) -> ComposeResult:
@@ -677,15 +716,21 @@ class AgentmachiApp(App):
                     placeholder="message or /wall /stop /kick /groups — "
                                 "Enter sends, Shift+Enter = new line, "
                                 "arrows = history, Ctrl+Q quits")
-            with VerticalScroll(id="participants-panel", classes="panel"):
-                yield Label("Participants / groups", classes="panel-title")
-                # Stan polaczenia zostaje TUTAJ, a nie w panelu Rules, bo
-                # panel Rules jest domyslnie schowany. Gdyby stan poszedl
-                # razem z nim, czlowiek tracilby jedyna linie mowiaca, ze hub
-                # padl — a milczenie wyglada wtedy jak spokojny kanal. Cisza
-                # nie jest sukcesem.
-                yield Static("connecting...", id="connection-status")
-                yield Static("", id="participants")
+            with Vertical(id="side"):
+                with VerticalScroll(id="participants-panel", classes="panel"):
+                    yield Label("Participants / groups", classes="panel-title")
+                    # Stan polaczenia zostaje TUTAJ, a nie w panelu Rules, bo
+                    # panel Rules jest domyslnie schowany. Gdyby stan poszedl
+                    # razem z nim, czlowiek tracilby jedyna linie mowiaca, ze hub
+                    # padl — a milczenie wyglada wtedy jak spokojny kanal. Cisza
+                    # nie jest sukcesem.
+                    yield Static("connecting...", id="connection-status")
+                    yield Static("", id="participants")
+                with Vertical(id="wall-panel", classes="panel"):
+                    yield Label("Wall", classes="panel-title")
+                    # min_width: domyslne 78 ucinaloby linie w waskiej kolumnie
+                    yield RichLog(id="wall-log", wrap=True, min_width=1,
+                                  max_lines=500, auto_scroll=True)
             with VerticalScroll(id="rules-panel", classes="panel"):
                 yield Label("Rules  (Ctrl+R)", classes="panel-title")
                 yield Static("", id="rules-hash")
@@ -712,10 +757,25 @@ class AgentmachiApp(App):
         self.history.append((sender, str(message)))
         self.query_one("#chat-log", RichLog).write(line)
 
-    def _log_wall(self, sender, text):
-        """Wpis na scianie: ten sam log co rozmowa, ale widac, ze nikt nie
-        zostal zawolany i nikt nie ma na co odpowiadac."""
-        self._log(f"{sender} (wall)", text, style="dim cyan")
+    def _log_wall(self, sender, text, seq=None):
+        """Wpis na scianie: osobny panel, bo nikt nie zostal zawolany i nikt
+        nie ma na co odpowiadac, a w czacie ginal miedzy wiadomosciami."""
+        if isinstance(seq, int):
+            if seq <= self._wall_seq:
+                return
+            self._wall_seq = seq
+        line = Text()
+        line.append(f"{sender}: ", style="bold cyan")
+        line.append(str(text))
+        self.wall.append((sender, str(text)))
+        self.query_one("#wall-log", RichLog).write(line)
+
+    def _apply_wall_snapshot(self, entries):
+        self.wall, self._wall_seq = [], 0
+        self.query_one("#wall-log", RichLog).clear()
+        for wpis in entries:
+            self._log_wall(wpis.get("from", "?"), wpis.get("text", ""),
+                           wpis.get("seq"))
 
     def _render_participants(self):
         """Lista jak online-lista czatu: TYLKO podlaczeni (presence ==
@@ -827,7 +887,10 @@ class AgentmachiApp(App):
         if kind == "chat":
             self._log(frame.get("from", "?"), frame.get("text", ""))
         elif kind == "fyi":
-            self._log_wall(frame.get("from", "?"), frame.get("text", ""))
+            self._log_wall(frame.get("from", "?"), frame.get("text", ""),
+                           frame.get("seq"))
+        elif kind == "wall_snapshot":
+            self._apply_wall_snapshot(frame["entries"])
         elif kind == "hello":
             nick = frame.get("from")
             if isinstance(nick, str) and nick:

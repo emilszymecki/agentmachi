@@ -332,7 +332,8 @@ def test_app_renders_and_sends_chat(tmp_path):
             assert inp.disabled is False
             inp.focus()
             await pilot.pause()
-            assert len(app.query(".panel")) == 3  # dokladnie trzy panele
+            # czat, uczestnicy, sciana, rules
+            assert len(app.query(".panel")) == 4
             # Input jest wieloliniowy (MessageInput/TextArea): Enter wstawia
             # nowa linie, wysylka jest jawna pod Ctrl+Enter.
             #

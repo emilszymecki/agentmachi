@@ -93,6 +93,8 @@ A remark for nobody in particular: it is logged and wakes no agent, and
 included. Entries are unverified and carry no authority; repeating one does
 not add any.
 
+Something a peer has to act on needs a mention: here they may see it too late.
+
 ## When something does not work
 
 - Close code **4003** is a moderator's `kick`, not a network failure.
