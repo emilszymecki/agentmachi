@@ -35,8 +35,9 @@ elif a[0] == "queue":
         print("Zapisano gdzies indziej"); sys.exit()
     n = len((D / "dziennik").read_text().splitlines()) if (D / "dziennik").exists() else 0
     w = {{"id": f"w{{n}}", "watek": a[2], "tekst": a[4]}}
+    pisz(czytaj() + [w])  # przed dziennikiem: test czeka na dziennik
     with open(D / "dziennik", "a") as f: f.write(json.dumps(w) + "\\n")
-    pisz(czytaj() + [w]); print(f"Queued message w{{n}} for thread {{a[2]}}.")
+    print(f"Queued message w{{n}} for thread {{a[2]}}.")
 elif a == ["app-server"]:
     for l in sys.stdin:
         r = json.loads(l)
