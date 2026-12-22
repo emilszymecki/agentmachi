@@ -3629,3 +3629,43 @@ def test_card_nick_POZA_terminalem_NIE_drukuje_tokenu(home, capsys,
     rc, out, _ = _karta("bob", capsys, tty=True)
     assert f"CHAT_TOKEN={tokens['bob']['token']}" in out, \
         "czlowiek w terminalu nie dostal tokenu"
+
+
+@pytest.mark.parametrize("wzorzec", ["", " ", "\t\n"])
+def test_kill_odmawia_pustego_wzorca(wzorzec, monkeypatch, capsys):
+    from agentmachi import cli
+    monkeypatch.setattr(cli.os, "kill", lambda *a: pytest.fail(f"kill{a}"))
+    assert cli.main(["kill", wzorzec]) == 1
+    assert "empty pattern" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("cmd, nazwa, nasz", [
+    ("python3 -m agentmachi.cli serve --name moj pokoj --port 1", "moj pokoj", True),
+    ("python3 -m agentmachi.cli serve --name moj pokoj --port 1", "moj", False),
+    ("python3 -m agentmachi.cli serve --port 1 --name moj pokoj", "moj pokoj", True),
+    ("/x/agentmachi serve --name=foo --port 1", "foo", True),
+    ("/x/agentmachi serve --name=foo --port 1", "fo", False),
+    ("/x/agentmachi serve --name a.c", "abc", False),
+    ("/x/agentmachi listen --name bar --nick observer", "bar", False),
+    ("/x/agentmachi tui --name bar", "bar", False),
+    ("python3 -m agentmachi.chat.server --name bar", "bar", True),
+])
+def test_hub_rozpoznany_po_podkomendzie_i_calej_nazwie(monkeypatch, cmd, nazwa, nasz):
+    from agentmachi import cli
+    monkeypatch.setattr(cli, "_cmdline_of", lambda pid: cmd)
+    assert cli._pid_is_our_hub(1, nazwa) is nasz
+
+
+@pytest.mark.parametrize("cmd, skasowany", [
+    ("/x/agentmachi serve --name inny --port 1", False),
+    ("firefox", True),
+])
+def test_del_nie_rusza_katalogu_pod_zywym_hubem_o_nieznanej_nazwie(
+        home, monkeypatch, cmd, skasowany):
+    from agentmachi import cli
+    cli.ensure_hub("p1", 45991)
+    (cli.hub_dir("p1") / "hub.pid").write_text("4242")
+    monkeypatch.setattr(cli, "_cmdline_of", lambda pid: cmd)
+    ok, komunikat = cli.delete_hub("p1", "p1")
+    assert ok is skasowany, komunikat
+    assert cli.hub_dir("p1").exists() is not skasowany

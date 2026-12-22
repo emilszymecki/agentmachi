@@ -549,6 +549,16 @@ def _cmdline_of(pid):
     return out.strip() if out else None
 
 
+# Podkomenda zaraz po nazwie programu, nie `serve` gdziekolwiek: nick
+# `observer` tez je zawiera, a jego nasluch to nie hub.
+_RE_HUB = re.compile(r"agentmachi\S*\s+serve(?=\s|$)|chat[./]server(?=[.\s]|$)")
+
+
+def _wyglada_na_hub(cmd):
+    """Hub agentmachi, obojetnie ktorego pokoju."""
+    return bool(cmd and _RE_HUB.search(cmd))
+
+
 def _pid_is_our_hub(pid, name):
     """Czy PID to NA PEWNO hub tego kanalu? Pidfile bywa nieaktualny, a PID-y
     sa recyklowane — bez tej kontroli `stop` moglby ubic cudzy proces.
@@ -560,18 +570,17 @@ def _pid_is_our_hub(pid, name):
     huba, a `stop` moze ubic nie ten proces. Ta sama
     rodzina bledu co `pkill -f` trafiajacy we wlasny wrapper powloki:
     dopasowanie tekstowe tam, gdzie potrzebne jest dopasowanie argumentu.
+
+    Szukamy CALEJ nazwy az do nastepnej opcji, zamiast ciac po spacjach:
+    nazwa moze je zawierac, a `ps` (macOS) nie oddaje granic argumentow.
     """
     cmd = _cmdline_of(pid)
-    if not cmd:
+    if not _wyglada_na_hub(cmd):
         return False
-    if "agentmachi" not in cmd and "chat.server" not in cmd:
-        return False
-    slowa = cmd.split()
-    try:
-        kanal = slowa[slowa.index("--name") + 1]
-    except (ValueError, IndexError):
-        kanal = DEFAULT_HUB          # hub bez --name obsluguje kanal domyslny
-    return kanal == name
+    if not re.search(r"\s--name[=\s]", cmd):
+        return name == DEFAULT_HUB   # hub bez --name obsluguje kanal domyslny
+    return re.search(rf"\s--name[=\s]{re.escape(name)}(?=\s+--|\s*$)",
+                     cmd) is not None
 
 
 _SHELLS = ("zsh", "bash", "sh", "dash", "fish", "setsid", "nohup", "timeout", "env")
@@ -1191,6 +1200,12 @@ def cmd_list(args):
 def cmd_kill(args):
     """Ubij procesy pasujace do wzorca — bez zabijania samego siebie."""
     wzorzec = args.wzorzec
+    if not wzorzec.strip():
+        # Pusty pasuje do KAZDEGO procesu uzytkownika, a wystarczy
+        # `kill "$X"` z nieustawiona zmienna.
+        print("agentmachi kill: empty pattern matches every process — "
+              "nothing killed", file=sys.stderr)
+        return 1
     swoje = _ancestor_pids()
     trafione = []
     # To samo zrodlo procesow, co skan hubow: `/proc` wprost pada na macOS
@@ -1840,6 +1855,14 @@ def delete_hub(name, confirm):
     if running is not None and _pid_is_our_hub(running, name):
         return False, (f"room {name!r} is RUNNING (PID {running}) — "
                        f"first: agentmachi stop --name {name}")
+    if running is not None and _wyglada_na_hub(_cmdline_of(running)):
+        # Hub, ktorego nazwy nie rozpoznajemy: skasowany katalog zostawilby
+        # go zywego bez danych. Obcy proces po recyklowanym PID nie blokuje.
+        return False, (f"PID {running} from hub.pid is a live hub, but not "
+                       f"recognisably {name!r} (cmdline: "
+                       f"{_cmdline_of(running)!r}) — nothing deleted. Stop "
+                       f"it yourself, or remove {d / 'hub.pid'} if it serves "
+                       f"another room")
     if confirm != name:
         return False, (f"this deletes room {name!r} FOREVER "
                        f"(tokens, rules, howto, the whole conversation "

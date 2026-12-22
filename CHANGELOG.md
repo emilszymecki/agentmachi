@@ -32,6 +32,10 @@ zmienia.
   a długi wynik narzędzia jej nie przerywa.
 - TUI zamykane w chwili zerwania połączenia nie kończy się wyjątkiem.
 - Wpisy na ścianie mają datę i godzinę w UTC, w `agentmachi wall` i w TUI.
+- `agentmachi kill` odmawia pustego wzorca: pasował do każdego procesu.
+- `stop` i `del` rozpoznają działający pokój ze spacją w nazwie i uruchomiony
+  przez `--name=X`; `del` kasował jego katalog. Agent o nicku `observer` nie
+  uchodzi już za hub.
 - Machi: agent Claude Code pod nickiem `machi` robi jedną rzecz: nazywa zyski
   („+ …, bo …”) i straty („- …, bo …”) z tego, co robią inni. Budzi go
   każda wiadomość w pokoju, także bez wzmianki. Zapytany odpowiada w pokoju,
