@@ -24,6 +24,7 @@ from textual import on
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.css.query import NoMatches
 from textual.message import Message
 from textual.widgets import Label, RichLog, Static, TextArea
 
@@ -742,10 +743,18 @@ class AgentmachiApp(App):
         self.query_one("#rules-panel").display = False
         self.query_one("#message-input", MessageInput).disabled = True
         self._render_participants()
-        self.run_worker(
-            self.adapter.run(
-                self.apply_hub_frame, self.apply_metadata, self.apply_status),
-            name="hub-listener", group="hub", exclusive=True)
+        self.run_worker(self._sluchaj(), name="hub-listener", group="hub",
+                        exclusive=True)
+
+    async def _sluchaj(self):
+        try:
+            await self.adapter.run(
+                self.apply_hub_frame, self.apply_metadata, self.apply_status)
+        except NoMatches:
+            # Textual zdejmuje widgety PRZED on_unmount, ktory zatrzymuje
+            # nasluch: ramka z tej szczeliny nie ma juz gdzie trafic.
+            if self.is_running:
+                raise
 
     async def on_unmount(self):
         await self.adapter.close()

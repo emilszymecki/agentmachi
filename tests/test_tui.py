@@ -1033,3 +1033,36 @@ def test_panel_uczestnikow_neutralizuje_sterujace_w_statusie(tmp_path):
             assert "\\x1b" in rendered, \
                 "bajt ma byc pokazany, nie po cichu wyciety"
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("zamykane", [True, False])
+def test_status_po_zdjeciu_widgetow_nie_wywala_zamykanego_tui(tmp_path, zamykane):
+    """Hub zrywa polaczenie w chwili zamykania okna. Ten sam brak widgetu
+    w DZIALAJACYM oknie to dalej blad."""
+    pytest.importorskip("textual")
+    from textual.worker import WorkerFailed
+    p = _write_tokens(tmp_path, {
+        "Emil": {"token": "tok-e", "role": "human", "groups": []}})
+    identity, roster = load_human_identity(p)
+    wywolane = []
+
+    class _Adapter(_StubQuietAdapter):
+        async def run(self, on_frame, on_metadata, on_status):
+            await on_status("stub", True)
+            while app._running if zamykane else not app.is_running:
+                await asyncio.sleep(0)
+            await app.query("#connection-status").remove()
+            wywolane.append(1)
+            await on_status("disconnected", False)
+
+    app = tui.AgentmachiApp(_Adapter(identity), roster)
+
+    async def scenario():
+        async with app.run_test() as pilot:
+            await pilot.pause()
+    if zamykane:
+        asyncio.run(asyncio.wait_for(scenario(), 10))
+    else:
+        with pytest.raises(WorkerFailed):
+            asyncio.run(asyncio.wait_for(scenario(), 10))
+    assert wywolane

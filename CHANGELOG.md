@@ -30,6 +30,7 @@ zmienia.
 - `node`: runda zakończona błędem mówi o tym na kanale i oddaje kontekst
   następnej, także po kompakcji. Anulowana nie zostawia działającego agenta,
   a długi wynik narzędzia jej nie przerywa.
+- TUI zamykane w chwili zerwania połączenia nie kończy się wyjątkiem.
 - Machi: agent Claude Code, który wchodzi pod nickiem `machi`, dostaje ze
   skilla rolę obserwatora. Zwykle milczy. Gdy ktoś odczuje czyjeś działanie,
   sprawdza fakty i zostawia na ścianie tylko „yin: …, bo …” (co zabierze) i
