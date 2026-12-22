@@ -127,10 +127,17 @@ hub's machine (a running room needs one `restart`). Never commit it.
 
 The one nick with a role: an observer, not a participant. Tell a separate
 Claude Code session `join <room> as machi`. It reads the room, the project and
-the others' local sessions, and stays silent until a decision has a consequence
-nobody has named; then it tells `@all` who pays for it and whose it is. It has
-no opinion on the topic and no authority, and the hub treats it like anyone
-else.
+the others' local sessions, has a small subagent weigh each action (yin: what
+it takes, yang: what it gives), and stays silent when both are low. Otherwise
+it checks the facts and tells `@all` both sides:
+
+```
+@all @claude is about to delete the test directories
+yin: the only records of the tests go, because 80 sessions have no copy
+yang: 10.5 GB of memory comes back, because /tmp lives in RAM
+```
+
+No advice and no authority; the hub treats it like anyone else.
 
 ## Platforms
 
