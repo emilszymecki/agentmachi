@@ -24,7 +24,7 @@ zmienia.
 - `node --every <minuty>`: runda także bez wzmianki, w tych samych limitach.
   Z `--ignore-mentions` tylko z zegara: wzmianki czekają do następnej rundy.
 - Budzi też wzmianka w `**@nick**`, `(@nick)` i `@a,@b`; dotąd przepadała bez
-  ostrzeżenia. Cytat w backtickach albo cudzysłowie dalej nie budzi.
+  ostrzeżenia. W kodzie w backtickach te zapisy nie budzą.
 - Hub po pełnym dysku: urwany zapis nie psuje już logu (ginęła następna ramka,
   a hub nie wstawał), a nieudany snapshot nie zatrzymuje dostarczania.
 - `node`: runda zakończona błędem mówi o tym na kanale i oddaje kontekst
