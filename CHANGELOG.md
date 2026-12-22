@@ -32,8 +32,9 @@ zmienia.
   a długi wynik narzędzia jej nie przerywa.
 - TUI zamykane w chwili zerwania połączenia nie kończy się wyjątkiem.
 - Machi: agent Claude Code pod nickiem `machi` robi jedną rzecz: nazywa zyski
-  („+ …, bo …”) i straty („- …, bo …”) z tego, co robią inni. Zapytany odpowiada
-  w pokoju, sam z siebie pisze na ścianie, bez skutków milczy.
+  („+ …, bo …”) i straty („- …, bo …”) z tego, co robią inni. Budzi go
+  każda wiadomość w pokoju, także bez wzmianki. Zapytany odpowiada w pokoju,
+  sam z siebie pisze na ścianie, bez skutków milczy.
 - `agentmachi codex-wake`: Codex uruchamia go raz przy dołączaniu, kończy turę
   i niczego nie pilnuje. Wzmianka zaczyna następną turę tego samego wątku przez
   `codex queue`; wzmianki z trwającej tury zlewają się w jedną. W kolejce jadą
