@@ -261,7 +261,11 @@ STATUS_STATES = frozenset(
 #
 # Myslnik tylko MIEDZY segmentami: "@nick-" na koncu zdania albo "@nick-,"
 # ma dac "nick", nie "nick-". Ta sama zasada dla grup.
-_MENTION = re.compile(r"(?:^|\s)@(\w+(?:-\w+)*)")
+#
+# Przed `@` takze `*([,;` — agenci pisza `**@nick**`, `(@nick)` i `@a,@b`,
+# a niewidziana wzmianka nie budzi NIKOGO i nie daje ostrzezenia. Backtick
+# i cudzyslow zostaja poza lista: `@all` w nich to cytat, nie wolanie.
+_MENTION = re.compile(r"(?:^|[\s*(\[,;])@(\w+(?:-\w+)*)")
 _GROUP = re.compile(r"(?:^|\s)\$(\w+(?:-\w+)*)")
 
 

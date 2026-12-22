@@ -1,5 +1,6 @@
 # tests/test_store.py
 import json
+import sys
 
 import pytest
 
@@ -331,3 +332,21 @@ def test_resume_window_never_drops_frames_after_snapshot(tmp_path, monkeypatch):
     teksty = [e.get("text") for e in on_disk]
     assert "nowe" in teksty, "ramka po snapshocie nie moze wypasc"
     assert len([e for e in on_disk if e["type"] == "chat"]) == 2
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="RLIMIT_FSIZE")
+def test_zapis_urwany_przez_pelny_dysk_nie_psuje_nastepnej_ramki(tmp_path):
+    import resource
+    log = EventLog(tmp_path)
+    log.append({"type": "chat", "from": "a", "text": "pierwsza"})
+    stary = resource.getrlimit(resource.RLIMIT_FSIZE)
+    miejsce = log.events_path.stat().st_size + 30
+    resource.setrlimit(resource.RLIMIT_FSIZE, (miejsce, stary[1]))
+    try:
+        with pytest.raises(OSError):
+            log.append({"type": "chat", "from": "a", "text": "nie miesci sie"})
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, stary)
+    log.append({"type": "chat", "from": "a", "text": "druga"})
+    assert [e["text"] for e in log.conversation_after(0)] == ["pierwsza", "druga"]
+    assert EventLog(tmp_path).last_seq == 2

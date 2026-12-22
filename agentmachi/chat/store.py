@@ -72,6 +72,7 @@ class EventLog:
         self.snapshot_path = self.dir / "snapshot.json"
         self.snapshot_seq = 0
         self._events = []  # [{seq, ...frame}] tylko > snapshot_seq
+        self._urwany_od = None  # offset nieudanego zapisu, ktory trzeba obciac
         if self.snapshot_path.exists():
             data = _strict_json_loads(self.snapshot_path.read_text(encoding="utf-8"))
             self.snapshot_seq = data["snapshot_seq"]
@@ -149,15 +150,37 @@ class EventLog:
         # niezgodny z JSON-em nie moze zostawic czesciowego rekordu ani podbic
         # room_seq. allow_nan=False jest defense-in-depth za strict inbound.
         payload = json.dumps(event, allow_nan=False) + "\n"
-        with self.events_path.open("a", encoding="utf-8") as f:
-            f.write(payload)
-            f.flush()
-            os.fsync(f.fileno())
+        if self._urwany_od is not None:
+            self._obetnij_urwany()   # rzuci OSError = dalej nie przyjmujemy
+        start = None
+        try:
+            with self.events_path.open("ab") as f:
+                start = f.tell()
+                f.write(payload.encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+        except OSError:
+            # Pelny dysk zapisuje POCZATEK linii. Zostawiony, skleja sie
+            # z nastepna ramka: ta ginie, a hub nie wstaje po restarcie.
+            if start is not None:
+                self._urwany_od = start
+                try:
+                    self._obetnij_urwany()
+                except OSError:
+                    pass             # sprobuje nastepny append
+            raise
         # last_seq/_events aktualizowane DOPIERO po udanym zapisie — nieudany
         # zapis (wyjatek powyzej) nie podbija numeracji i nie zostawia dziury
         self.last_seq = seq
         self._events.append(event)
         return self.last_seq
+
+    def _obetnij_urwany(self):
+        with self.events_path.open("r+b") as f:
+            f.truncate(self._urwany_od)
+            f.flush()
+            os.fsync(f.fileno())
+        self._urwany_od = None
 
     def events_after(self, seq):
         if seq < self.snapshot_seq:

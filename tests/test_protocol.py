@@ -508,3 +508,10 @@ def test_clamp_nie_serializuje_ramki_raz_na_kazde_usuniete_pole():
     assert licznik["bajty"] < 10 * rozmiar, (
         f"{licznik['bajty']} B zserializowane przy ramce {rozmiar} B "
         f"— petla znowu jest kwadratowa")
+
+
+def test_wzmianka_w_markdownie_i_po_przecinku_budzi_a_cytat_nie():
+    for tekst in ("**@beta** pilne", "(@beta)", "[@beta]", "@alfa,@beta", "a;@beta"):
+        assert "beta" in protocol.parse_mentions(tekst), tekst
+    for tekst in ("`@beta`", '"@beta x"', "„@beta”", "x@beta.pl", "a/@beta"):
+        assert protocol.parse_mentions(tekst) == set(), tekst

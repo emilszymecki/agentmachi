@@ -3656,3 +3656,53 @@ def test_zly_token_NIE_poznaje_dlugosci_logu(srv):
         assert dobry["type"] == "error" and \
             dobry["server_last_seq"] == server.log.last_seq, dobry
     asyncio.run(srv(scenario))
+
+
+def test_nieudany_snapshot_nie_zatrzymuje_budzenia(srv, monkeypatch):
+    """Ramka jest juz w logu: adresat ma ja dostac, a nadawca nie moze
+    dostac `retry`, bo wyslalby ja drugi raz."""
+    async def scenariusz(server):
+        alfa, _ = await hello("alfa", "ta")
+        beta, _ = await hello("beta", "tb")
+
+        def pada(state):
+            raise OSError("dysk pelny")
+        monkeypatch.setattr(server.log, "save_snapshot", pada)
+        server._events_since_snapshot = 99
+        await alfa.send(json.dumps({"type": "chat", "from": "alfa",
+                                    "ts": 0.0, "text": "@beta wstawaj"}))
+        assert (await recv(beta))["text"] == "@beta wstawaj"
+        with pytest.raises(asyncio.TimeoutError):
+            await recv(alfa, timeout=0.3)
+        monkeypatch.undo()
+        await alfa.close()
+        await beta.close()
+    asyncio.run(srv(scenariusz))
+
+
+def test_przejecie_wyprzedzone_przez_nowsze_nie_zostaje_drugim_sluchaczem(
+        srv, monkeypatch):
+    async def scenariusz(server):
+        alfa, _ = await hello("alfa", "ta")
+        await hello("beta", "tb", instance="i1")
+        # Stary klient nie odpowiada na close: pierwsze przejecie czeka.
+        dalej, zamykanie = asyncio.Event(), server._close_stale_sockets
+
+        async def powolne(nick):
+            await zamykanie(nick)
+            if server.registry.instance_of(nick) == "i2":
+                await dalej.wait()
+        monkeypatch.setattr(server, "_close_stale_sockets", powolne)
+        drugie = asyncio.create_task(
+            hello("beta", "tb", instance="i2"))
+        while server.registry.instance_of("beta") != "i2":
+            await asyncio.sleep(0.01)
+        trzeci, _ = await hello("beta", "tb", instance="i3")
+        dalej.set()
+        _, odpowiedz = await asyncio.wait_for(drugie, 5)
+        assert odpowiedz["type"] == "error"
+        assert len(server.conns["beta"]) == 1
+        await alfa.send(json.dumps({"type": "chat", "from": "alfa",
+                                    "ts": 0.0, "text": "@beta hej"}))
+        assert (await recv(trzeci))["text"] == "@beta hej"
+    asyncio.run(srv(scenariusz))

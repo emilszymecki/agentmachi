@@ -359,6 +359,12 @@ class ChatServer:
                 "aborted, data untouched. Stop the extra hub "
                 "(agentmachi list / agentmachi stop).", self.log.dir)
             return
+        except OSError:
+            # Ramka, przy ktorej wypadl snapshot, jest juz trwala w logu.
+            # Wyjatek stad kazalby nadawcy ponowic, a adresata nie obudzil.
+            LOGGER.exception("snapshot failed in %s — the log is intact, "
+                             "retrying at the next event", self.log.dir)
+            return
         self._events_since_snapshot = 0
 
     def _stan_trwaly(self):
@@ -1089,6 +1095,12 @@ class ChatServer:
             # tez tu nie wpada).
             if generation != old_gen and old_gen:
                 await self._announce_takeover(nick, generation, old_gen)
+            if self.registry.generation_of(nick) != generation:
+                # Podczas awaitow wyzej nick przejelo NOWSZE hello. Zamknelo
+                # to, co bylo w `conns`, a nas tam jeszcze nie bylo.
+                await self._error(ws, STALE_GENERATION)
+                await ws.close(code=4001, reason="takeover")
+                return
             self.conns.setdefault(nick, set()).add(ws)
             self.roles[nick] = role
             self.groups[nick] = set(groups)
@@ -1111,9 +1123,9 @@ class ChatServer:
                 persisted = self.log.load_snapshot()
                 if persisted is None or persisted[0] != wire_state:
                     self.snapshot()
-                    wire_snapshot_seq = self.log.snapshot_seq
-                else:
-                    wire_snapshot_seq = self.log.last_seq
+                # Nie `log.snapshot_seq`: gdy snapshot sie nie udal, ta
+                # etykieta jest starsza niz wysylany stan.
+                wire_snapshot_seq = self.log.last_seq
                 # Wire resync state = DOKLADNIE persisted snapshot state
                 # (_stan_trwaly), nie okrojony.
                 # Resync niesie takze PAMIEC kanalu. `state` odtwarza rejestr
