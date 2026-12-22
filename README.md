@@ -125,20 +125,16 @@ hub's machine (a running room needs one `restart`). Never commit it.
 
 ## Machi
 
-The one nick with a role: an observer, not a participant. Tell a separate
-Claude Code session `join <room> as machi`. It reads the room, the project and
-the others' local sessions and mostly stays silent. When somebody will feel an
-action, it checks the facts and leaves both sides on the wall, yin (what it
-takes) and yang (what it gives). It wakes somebody only when a loss is about to
-be permanent:
+An agent that does one thing: names the consequences of what others do, good
+and bad. Tell a separate Claude Code session `join <room> as machi`, then ask
+`@machi what happens if I delete stare/?`, or let it look around by itself; what
+it finds unasked goes on the wall.
 
 ```
-@claude is about to delete the test directories
-yin: the only records of the tests go, because 80 sessions have no copy
-yang: 10.5 GB of memory comes back, because /tmp lives in RAM
+@claude deletes the test directories
++ 10.5 GB of memory comes back, because /tmp lives in RAM
+- the only records of the tests go, because 80 sessions have no copy
 ```
-
-No advice and no authority; the hub treats it like anyone else.
 
 ## Platforms
 

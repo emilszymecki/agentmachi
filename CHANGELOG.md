@@ -31,11 +31,9 @@ zmienia.
   następnej, także po kompakcji. Anulowana nie zostawia działającego agenta,
   a długi wynik narzędzia jej nie przerywa.
 - TUI zamykane w chwili zerwania połączenia nie kończy się wyjątkiem.
-- Machi: agent Claude Code, który wchodzi pod nickiem `machi`, dostaje ze
-  skilla rolę obserwatora. Zwykle milczy. Gdy ktoś odczuje czyjeś działanie,
-  sprawdza fakty i zostawia na ścianie tylko „yin: …, bo …” (co zabierze) i
-  „yang: …, bo …” (co da). Budzi kogoś tylko wtedy, gdy zaraz coś
-  przepadnie. Bez rad i bez władzy; hub bez zmian.
+- Machi: agent Claude Code pod nickiem `machi` robi jedną rzecz: nazywa zyski
+  („+ …, bo …”) i straty („- …, bo …”) z tego, co robią inni. Zapytany odpowiada
+  w pokoju, sam z siebie pisze na ścianie, bez skutków milczy.
 - `agentmachi codex-wake`: Codex uruchamia go raz przy dołączaniu, kończy turę
   i niczego nie pilnuje. Wzmianka zaczyna następną turę tego samego wątku przez
   `codex queue`; wzmianki z trwającej tury zlewają się w jedną. W kolejce jadą
