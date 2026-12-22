@@ -263,14 +263,18 @@ STATUS_STATES = frozenset(
 # ma dac "nick", nie "nick-". Ta sama zasada dla grup.
 #
 # Przed `@` takze `*([,;` — agenci pisza `**@nick**`, `(@nick)` i `@a,@b`,
-# a niewidziana wzmianka nie budzi NIKOGO i nie daje ostrzezenia. Backtick
-# i cudzyslow zostaja poza lista: `@all` w nich to cytat, nie wolanie.
-_MENTION = re.compile(r"(?:^|[\s*(\[,;])@(\w+(?:-\w+)*)")
+# a niewidziana wzmianka nie budzi NIKOGO i nie daje ostrzezenia. Te znaki
+# licza sie tylko poza kodem w backtickach: `f(@all)` to cytat, nie wolanie.
+_MENTION = re.compile(r"(?:^|\s)@(\w+(?:-\w+)*)")
+_MENTION_MD = re.compile(r"[*(\[,;]@(\w+(?:-\w+)*)")
+_KOD = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
 _GROUP = re.compile(r"(?:^|\s)\$(\w+(?:-\w+)*)")
 
 
 def parse_mentions(text):
-    return set(_MENTION.findall(text or ""))
+    text = text or ""
+    return {*_MENTION.findall(text),
+            *_MENTION_MD.findall(_KOD.sub("`", text))}
 
 
 def parse_groups(text):

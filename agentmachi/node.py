@@ -415,14 +415,13 @@ def _envelope(nick, hub, groups, rules, participants, context):
 async def _handle_wake(ws, nick, frame, state, state_path, runtime, humans,
                        limiter, now, groups, rules, participants, backlog,
                        hub=None):
-    """True = runda sie udala i kontekst jest skonsumowany."""
     verdict = limiter.check(now(), state.wake_times, frame["from"] in humans)
     if verdict is not None:
         state.last_wake_seq = frame["seq"]
         state.save(state_path)
         await _say(ws, nick, "rate-limited until "
                    f"{time.strftime('%H:%M', time.localtime(verdict))}")
-        return False
+        return
     state.last_wake_seq = frame["seq"]                      # [zapis 1]
     state.wake_times = [t for t in state.wake_times
                         if now() - t < limiter._window] + [now()]
@@ -448,11 +447,11 @@ async def _handle_wake(ws, nick, frame, state, state_path, runtime, humans,
         # nastepnym wake'u. Petla wraca normalnie (bez raise) do
         # kolejnej ramki backlogu / live-loopa.
         await _say(ws, nick, f"runtime error: {type(e).__name__}")
-        return False
+        return
     if kod:
         # Jak wyzej: kontekst wraca w nastepnym wake'u, a kanal wie.
         await _say(ws, nick, f"runtime error: exit code {kod}")
-        return False
+        return
     state.last_context_seq = frame["seq"]                   # [zapis 3]
     state.save(state_path)
     # UWAGA: `backlog` to ta sama lista, po ktorej iteruje wolajacy
@@ -461,7 +460,6 @@ async def _handle_wake(ws, nick, frame, state, state_path, runtime, humans,
     # CICHO i przedwczesnie, po pierwszej wzmiance. Kontekst i tak jest
     # liczony na biezaco z `state.last_context_seq`, wiec przycinanie nie
     # jest potrzebne.
-    return True
 
 
 def _tick_za(state, every, limiter, now):
@@ -546,24 +544,24 @@ async def _one_connection(url, nick, token, state_path, runtime, humans,
             # i niewidocznie w testach na swiezym logu bez kompakcji.
             rozmowa = [f for f in reply.get("conversation", []) if isinstance(f, dict)]
             budzace = [f for f in rozmowa if budzi(f)]
-            udane = True
             if budzace:
                 # OSTATNIA, nie pierwsza. Swiezy node ma last_wake_seq=0, wiec
                 # po resyncu pasuje mu KAZDA historyczna wzmianka — obudzony
                 # pierwsza dostalby kontekst uciety na niej (messages <= jej
                 # seq) i deklarowal prace na podstawie nieaktualnego okna.
                 # Przy ostatniej kontekst siega od last_context_seq do niej.
-                udane = await _handle_wake(
-                    ws, nick, budzace[-1], state, state_path, runtime, humans,
-                    limiter, now, groups, rules, participants, rozmowa,
-                    hub=url)
+                await _handle_wake(ws, nick, budzace[-1], state, state_path,
+                                   runtime, humans, limiter, now, groups,
+                                   rules, participants, rozmowa, hub=url)
             snapshot_seq = reply.get("snapshot_seq")
             ramki, koniec = rozmowa, snapshot_seq
-            if (udane and every is None and isinstance(snapshot_seq, int)
+            # Wzmianka skonsumowana bez udanej rundy, teraz albo przed
+            # reconnectem: jej kontekst czeka na nastepny wake.
+            zalegla = state.last_wake_seq > state.last_context_seq
+            if (not zalegla and every is None and isinstance(snapshot_seq, int)
                     and not isinstance(snapshot_seq, bool)):
                 # kursor dopiero PO obsluzeniu wzmianek — inaczej przeskoczylby
-                # nad nimi i te same ramki nigdy by juz nie wrocily. Po
-                # nieudanej rundzie stoi z tego samego powodu.
+                # nad nimi i te same ramki nigdy by juz nie wrocily.
                 # Z zegarem przesuwa go runda: rozmowa bez wzmianki tez ma
                 # odbiorce, tylko jeszcze nie przyszla jego pora.
                 state.last_context_seq = max(state.last_context_seq, snapshot_seq)

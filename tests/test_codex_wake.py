@@ -594,3 +594,20 @@ def test_zmiana_nicka_zabiera_zaleglosci_zamiast_je_kopiowac(pokoj, monkeypatch)
     drugi = _goly_mostek(20)
     drugi.obudz(200)
     assert len(dodane) == 1
+
+
+def test_zmiana_nicka_nie_kasuje_tego_czego_nie_przejela(pokoj, monkeypatch):
+    m = _goly_mostek(20)
+    _wzmianka(m, 7)
+    prawdziwa = send._session
+
+    def w_trakcie(nick, *a, **k):
+        # Po odczycie starych zaleglosci, przed ich przejeciem.
+        prawdziwa("codex").update_codex_wake(
+            lambda stan: stan["czeka"].append(8))
+        return prawdziwa(nick, *a, **k)
+    monkeypatch.setattr(send, "_session", w_trakcie)
+    m._decyduj.stan["nick"] = "codex2"
+    m.linia(json.dumps({"type": "session_metadata"}))
+    assert prawdziwa("codex").codex_wake["czeka"] == [8]
+    assert m._sesja.codex_wake["czeka"] == [7]

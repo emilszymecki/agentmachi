@@ -254,9 +254,17 @@ class Mostek:
         self._sesja.update_codex_wake(przejmij)
         if poprzednia:
             # Dopiero PO przejeciu: pad pomiedzy da najwyzej dubel. Bez tego
-            # powrot na stary nick budzi drugi raz tym samym.
-            poprzednia.update_codex_wake(
-                lambda stan: stan.update(czeka=[], pilne=[], wpis=None))
+            # powrot na stary nick budzi drugi raz tym samym. Znika tylko to,
+            # co przejete: pod starym nickiem moze juz pisac ktos inny.
+            wziete = {*(stare.get("czeka") or ())}
+
+            def oddaj(stan):
+                for klucz in ("czeka", "pilne"):
+                    stan[klucz] = [n for n in stan.get(klucz) or ()
+                                   if n not in wziete]
+                if stan.get("wpis") == stare.get("wpis"):
+                    stan["wpis"] = None
+            poprzednia.update_codex_wake(oddaj)
         self._jest.set()            # zaleglosci po poprzednim procesie
         print(f"READY {self.nick}", file=sys.stderr, flush=True)
 

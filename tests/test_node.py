@@ -913,3 +913,40 @@ def test_runda_z_bledem_procesu_mowi_o_tym_i_oddaje_kontekst(
             await node
         await emil.close()
     asyncio.run(srv(run))
+
+
+def test_zalegly_kontekst_przezywa_ponowne_wejscie_po_kompakcji(tmp_path, srv):
+    from agentmachi.node import node_loop
+
+    async def run(server):
+        rt = _KodWyjscia()
+        stan = tmp_path / "stan.json"
+
+        def start():
+            return asyncio.ensure_future(node_loop(
+                url=f"ws://localhost:{PORT}", nick="beta", token="tb",
+                state_path=stan, runtime=rt, humans={"emil"}))
+
+        async def stop(node):
+            node.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await node
+        emil, _ = await hello("emil", "te", role="human")
+        await emil.send(json.dumps({"type": "chat", "from": "emil", "ts": 0.0,
+                                    "text": "@beta pierwsza"}))
+        await _wait_for(lambda: server.log.conversation_after(0))
+        server.snapshot()
+        node = start()
+        await _wait_for(lambda: "runtime error: exit code 3" in [
+            e.get("text") for e in server.log.conversation_after(0)])
+        await stop(node)
+        node = start()              # drugi resync, bez nowej wzmianki
+        await asyncio.sleep(0.4)
+        assert NodeState.load(stan).last_context_seq == 0
+        await emil.send(json.dumps({"type": "chat", "from": "emil", "ts": 0.0,
+                                    "text": "@beta druga"}))
+        await _wait_for(lambda: len(rt.prompty) == 2)
+        assert "@beta pierwsza" in rt.prompty[1]
+        await stop(node)
+        await emil.close()
+    asyncio.run(srv(run))

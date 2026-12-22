@@ -513,5 +513,7 @@ def test_clamp_nie_serializuje_ramki_raz_na_kazde_usuniete_pole():
 def test_wzmianka_w_markdownie_i_po_przecinku_budzi_a_cytat_nie():
     for tekst in ("**@beta** pilne", "(@beta)", "[@beta]", "@alfa,@beta", "a;@beta"):
         assert "beta" in protocol.parse_mentions(tekst), tekst
-    for tekst in ("`@beta`", '"@beta x"', "„@beta”", "x@beta.pl", "a/@beta"):
-        assert protocol.parse_mentions(tekst) == set(), tekst
+    for tekst in ("`@beta`", '"@beta x"', "„@beta”", "x@beta.pl", "a/@beta",
+                  "`f(@beta)`", "`@alfa,@beta`", "```\nf(@beta)\n```"):
+        assert "beta" not in protocol.parse_mentions(tekst), tekst
+    assert protocol.parse_mentions("`kod` (@beta) `kod`") == {"beta"}
