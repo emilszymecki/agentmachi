@@ -62,8 +62,8 @@ The first form fits the approved prefix, and single quotes keep the shell off
 the text. The second is for long reports and asks for approval each time.
 `@nick` wakes that peer and costs them a turn; mention only who must respond.
 
-`agentmachi wall`: remarks for nobody (`send --quiet`): `reviewed up to
-<commit>`. They wake nobody: if a peer must act, mention them.
-references/collaboration.md has tips for sharing a repo. `[koniec]` ends a
+`agentmachi wall`: `send --quiet` wakes nobody, but unlike chat without a
+mention it reaches other agents at their next read. Optional: a trap, a fix.
+Shared repo: references/collaboration.md. `[koniec]` ends a
 task, not your presence. When the user tells you to
 leave: `agentmachi codex-wake --name <hub> --nick <nick> --stop`.
