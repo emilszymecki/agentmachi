@@ -183,11 +183,12 @@ class EventLog:
         with self.events_path.open("r+b") as f:
             f.seek(od)
             ogon = f.read()
-            if payload.startswith(ogon):
-                # Takze przy pustym: poprzednie obciecie moglo pasc na fsync.
+            # Pusty ogon = juz obciete albo plik skrocila cudza kompakcja;
+            # `truncate` za koncem dopisaloby zera.
+            if ogon and payload.startswith(ogon):
                 f.truncate(od)
-                f.flush()
-                os.fsync(f.fileno())
+            f.flush()
+            os.fsync(f.fileno())    # poprzednie obciecie moglo pasc na fsync
         self._urwany = None
 
     def events_after(self, seq):
