@@ -910,7 +910,8 @@ class AgentmachiApp(App):
             self._odezwal_sie(frame.get("from"), frame.get("seq"))
         if kind == "chat":
             if (frame.get("from") == self.adapter.identity.nick
-                    and frame.get("command_id") in self._pokazane):
+                    and isinstance(frame.get("command_id"), str)
+                    and frame["command_id"] in self._pokazane):
                 return
             self._log(frame.get("from", "?"), frame.get("text", ""))
         elif kind == "fyi":

@@ -18,13 +18,14 @@ def _reject_json_constant(value):
     raise ValueError(f"invalid JSON constant in storage: {value}")
 
 
-class ForeignWriterError(RuntimeError):
+class ForeignWriterError(OSError):
     """Ktos inny pisze do naszego events.jsonl — split-brain.
+
+    OSError, bo dla nadawcy to ta sama odmowa co awaria dysku: nie zapisano.
 
     Dwa huby na jednym katalogu danych: starszy przy `stop()` zrobilby
     snapshot ze SWOIM stanem i przepisal log, kasujac ramki nowszego.
-    Kompakcja jest jedyna operacja, ktora przepisuje log w calosci — zapora
-    stoi tutaj."""
+    Zapora stoi przy kompakcji i przy cofaniu nieudanego zapisu."""
 
 
 # Typy ramek, ktore sa PAMIECIA kanalu: kompakcja zostawia ostatnie
@@ -176,19 +177,21 @@ class EventLog:
         return self.last_seq
 
     def _obetnij_urwany(self):
-        """Obcina WYLACZNIE wlasny, nieudany zapis. Gdy za offsetem stoi cos
-        innego, pisal tam inny hub: jego ramek nie ruszamy, a split-brain
-        wykryje `save_snapshot`."""
+        """Obcina WYLACZNIE wlasny, nieudany zapis. Plik krotszy albo z czyms
+        innym za offsetem ruszyl drugi hub: odmawiamy zapisu, bo nasza
+        numeracja juz sie z nim rozjechala."""
         od, payload = self._urwany
         with self.events_path.open("r+b") as f:
+            dlugosc = f.seek(0, os.SEEK_END)
             f.seek(od)
-            ogon = f.read()
-            # Pusty ogon = juz obciete albo plik skrocila cudza kompakcja;
-            # `truncate` za koncem dopisaloby zera.
-            if ogon and payload.startswith(ogon):
-                f.truncate(od)
+            if dlugosc < od or not payload.startswith(f.read()):
+                raise ForeignWriterError(
+                    f"events.jsonl in {self.dir} changed under us: another "
+                    f"hub process writes there. Stop the extra hub "
+                    f"(agentmachi list / agentmachi stop).")
+            f.truncate(od)
             f.flush()
-            os.fsync(f.fileno())    # poprzednie obciecie moglo pasc na fsync
+            os.fsync(f.fileno())
         self._urwany = None
 
     def events_after(self, seq):

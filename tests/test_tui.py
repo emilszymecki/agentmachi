@@ -312,6 +312,9 @@ def test_app_renders_and_sends_chat(tmp_path):
             await on_status("polaczono (stub)", True)
             await on_frame({"type": "chat", "from": "beta",
                             "text": "czesc Emil", "seq": 1})
+            # drugi klient tego humana, z polem o dowolnym ksztalcie
+            await on_frame({"type": "chat", "from": "Emil", "seq": 2,
+                            "text": "skad indziej", "command_id": ["x"]})
 
         async def send(self, frame):
             sent.append(frame)
@@ -325,6 +328,7 @@ def test_app_renders_and_sends_chat(tmp_path):
     async def scenario():
         async with app.run_test() as pilot:
             await pilot.pause()
+            assert ("Emil", "skad indziej") in app.history
             assert app.connected is True
             assert ("beta", "czesc Emil") in app.history
             assert "regula 1" in app.rules_text

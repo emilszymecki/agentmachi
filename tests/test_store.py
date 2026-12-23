@@ -386,11 +386,11 @@ def test_obciecie_nieudanego_zapisu_nie_rusza_ramek_drugiego_huba(
         a.append({"type": "chat", "text": "odrzucona"})
     monkeypatch.setattr(store.os, "fsync", prawdziwy)
     EventLog(tmp_path).append({"type": "chat", "text": "cudza"})
-    if dalej == "snapshot":
-        with pytest.raises(ForeignWriterError):
+    with pytest.raises(ForeignWriterError):
+        if dalej == "snapshot":
             a.save_snapshot({})
-    else:
-        a.append({"type": "chat", "text": "nasza"})
+        else:
+            a.append({"type": "chat", "text": "nasza"})
     assert "cudza" in a.events_path.read_text()
 
 
@@ -412,11 +412,11 @@ def test_obciecie_po_cudzej_kompakcji_nie_dopisuje_zer(
     b = EventLog(tmp_path)
     b.save_snapshot({})
     b.append({"type": "chat", "text": "cudza"})
-    if dalej == "snapshot":
-        with pytest.raises(ForeignWriterError):
+    with pytest.raises(ForeignWriterError):
+        if dalej == "snapshot":
             a.save_snapshot({})
-    else:
-        a.append({"type": "chat", "text": "nasza"})
+        else:
+            a.append({"type": "chat", "text": "nasza"})
     assert b"\0" not in a.events_path.read_bytes()
     assert "cudza" in [e.get("text") for e in
                        EventLog(tmp_path).conversation_after(0)]
