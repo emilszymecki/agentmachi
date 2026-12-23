@@ -188,7 +188,8 @@ class EventLog:
                 raise ForeignWriterError(
                     f"events.jsonl in {self.dir} changed under us: another "
                     f"hub process writes there. Stop the extra hub "
-                    f"(agentmachi list / agentmachi stop).")
+                    f"(agentmachi list / agentmachi stop), then restart this "
+                    f"one: it accepts nothing until then.")
             f.truncate(od)
             f.flush()
             os.fsync(f.fileno())
