@@ -72,7 +72,7 @@ class EventLog:
         self.snapshot_path = self.dir / "snapshot.json"
         self.snapshot_seq = 0
         self._events = []  # [{seq, ...frame}] tylko > snapshot_seq
-        self._urwany_od = None  # offset nieudanego zapisu, ktory trzeba obciac
+        self._urwany = None  # (offset, bajty) nieudanego zapisu do obciecia
         if self.snapshot_path.exists():
             data = _strict_json_loads(self.snapshot_path.read_text(encoding="utf-8"))
             self.snapshot_seq = data["snapshot_seq"]
@@ -149,21 +149,21 @@ class EventLog:
         # Serializacja PRZED otwarciem pliku: NaN/Infinity ani inny obiekt
         # niezgodny z JSON-em nie moze zostawic czesciowego rekordu ani podbic
         # room_seq. allow_nan=False jest defense-in-depth za strict inbound.
-        payload = json.dumps(event, allow_nan=False) + "\n"
-        if self._urwany_od is not None:
+        payload = (json.dumps(event, allow_nan=False) + "\n").encode("utf-8")
+        if self._urwany is not None:
             self._obetnij_urwany()   # rzuci OSError = dalej nie przyjmujemy
         start = None
         try:
             with self.events_path.open("ab") as f:
                 start = f.tell()
-                f.write(payload.encode("utf-8"))
+                f.write(payload)
                 f.flush()
                 os.fsync(f.fileno())
         except OSError:
             # Pelny dysk zapisuje POCZATEK linii. Zostawiony, skleja sie
             # z nastepna ramka: ta ginie, a hub nie wstaje po restarcie.
             if start is not None:
-                self._urwany_od = start
+                self._urwany = (start, payload)
                 try:
                     self._obetnij_urwany()
                 except OSError:
@@ -176,11 +176,19 @@ class EventLog:
         return self.last_seq
 
     def _obetnij_urwany(self):
+        """Obcina WYLACZNIE wlasny, nieudany zapis. Gdy za offsetem stoi cos
+        innego, pisal tam inny hub: jego ramek nie ruszamy, a split-brain
+        wykryje `save_snapshot`."""
+        od, payload = self._urwany
         with self.events_path.open("r+b") as f:
-            f.truncate(self._urwany_od)
-            f.flush()
-            os.fsync(f.fileno())
-        self._urwany_od = None
+            f.seek(od)
+            ogon = f.read()
+            if payload.startswith(ogon):
+                # Takze przy pustym: poprzednie obciecie moglo pasc na fsync.
+                f.truncate(od)
+                f.flush()
+                os.fsync(f.fileno())
+        self._urwany = None
 
     def events_after(self, seq):
         if seq < self.snapshot_seq:
@@ -241,7 +249,7 @@ class EventLog:
     def save_snapshot(self, state):
         # Najpierw ogon po nieudanym zapisie: kompakcja zmienia dlugosc pliku,
         # wiec obciecie po niej, pod starym offsetem, dopisaloby zera.
-        if self._urwany_od is not None:
+        if self._urwany is not None:
             self._obetnij_urwany()
         # Nie przepisuj logu, ktorego nie jestes jedynym autorem. Seq na
         # dysku wyzszy niz nasz last_seq oznacza, ze pisal tam inny proces —

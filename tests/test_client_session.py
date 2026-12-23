@@ -357,13 +357,26 @@ def test_przed_hello_po_skasowaniu_zaczyna_od_zera_z_ta_sama_tozsamoscia(tmp_pat
     assert s.advance(1) and make(tmp_path).last_applied_seq == 1
 
 
-def test_spozniony_advance_nie_pisze_do_sesji_zalozonej_po_skasowaniu(tmp_path):
+@pytest.mark.parametrize("ruch", [
+    lambda s: None, lambda s: s.is_activation_applied("a1"),
+    lambda s: s.mark_activation("a1"), lambda s: s.mark_wall(90),
+    lambda s: s.codex_wake, lambda s: s.update_codex_wake(lambda x: x.update(b=1))])
+@pytest.mark.parametrize("jest_nowa", [True, False])
+def test_stara_sesja_nie_pisze_do_pliku_po_skasowaniu_pokoju(
+        tmp_path, ruch, jest_nowa):
     stara = make(tmp_path)
     stara.advance(100)
     purge_session_files(HUB, "beta", tmp_path)
-    nowa = make(tmp_path)
+    if jest_nowa:
+        nowa = make(tmp_path)
+        przed = nowa.path.read_bytes()
+    ruch(stara)
     assert stara.advance(101) is True and stara.advance(101) is False
-    nowa.przed_hello()
-    assert nowa.last_applied_seq == 0
+    if jest_nowa:
+        assert nowa.path.read_bytes() == przed
+    else:
+        assert not stara.path.exists()
     stara.przed_hello()
-    assert (stara.last_applied_seq, stara.instance_id) == (0, nowa.instance_id)
+    assert stara.last_applied_seq == 0
+    if jest_nowa:
+        assert stara.instance_id == nowa.instance_id

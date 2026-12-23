@@ -216,7 +216,9 @@ class Mostek:
             return
         ramka = json.loads(linia)
         if ramka.get("type") == "session_metadata":
-            if self._pod != self.nick:
+            # Drugi warunek: `del` pokoju skasowal nasz stan razem z sesja.
+            if (self._pod != self.nick
+                    or self._sesja.codex_wake.get("pid") != os.getpid()):
                 self._wejscie()
         elif budzi is True and ramka.get("type") == "chat":
             # Tylko chat ze wzmianka. `fyi` (sciana) filtr odrzuca zawsze.
@@ -290,6 +292,8 @@ class Mostek:
         od ktorego limit na to pozwoli, albo None."""
         sesja = self._sesja
         stan = sesja.codex_wake
+        if not stan:
+            return None             # pokoj skasowany, czekamy na `_wejscie`
         nowe, stary = stan["czeka"], stan["wpis"]
         # Agent wszedl z nowego watku: wpis czekajacy w starym idzie za nim.
         inny_watek = bool(stary) and stary["watek"] != self._watek

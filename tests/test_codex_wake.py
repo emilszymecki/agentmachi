@@ -636,3 +636,20 @@ def test_historia_nowego_nicka_nie_zaslania_limitu_ani_pilnych(pokoj, monkeypatc
     m._decyduj.stan["nick"] = "codex3"
     m.linia(json.dumps({"type": "session_metadata"}))
     assert m.obudz(5003) is None and len(dodane) == 2, "czlowiek ma budzic zawsze"
+
+
+def test_mostek_po_skasowaniu_pokoju_zaczyna_czysto_i_dalej_budzi(pokoj, monkeypatch):
+    dodane = []
+    monkeypatch.setattr(codex_wake, "czeka_w_kolejce", lambda *a: False)
+    monkeypatch.setattr(codex_wake, "dopisz",
+                        lambda watek, tekst: dodane.append(tekst) or "id1")
+    m = _goly_mostek(20)
+    _wzmianka(m, 700)
+    send.session_files(send.HUB_ID, "codex")[0].unlink()
+    assert m.obudz(5000) is None and not dodane
+    send._session("codex")              # `send --as codex` zalozyl nowy plik
+    m.linia(json.dumps({"type": "session_metadata"}))
+    _wzmianka(m, 2)
+    assert m.obudz(5001) is None
+    assert len(dodane) == 1 and "700" not in dodane[0]
+    assert send._session("codex").codex_wake["pid"] == os.getpid()

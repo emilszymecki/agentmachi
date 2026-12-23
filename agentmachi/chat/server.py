@@ -1182,7 +1182,9 @@ class ChatServer:
             # dysku, wiec doganiamy stamtad, zamiast zgubic wzmianke.
             zalegle = self.log.events_after(koniec_backlogu)
             if zalegle is None:
-                zalegle = self.log.conversation_after(koniec_backlogu)
+                # limit=None: domyslny uciety ogon zgubilby starsza wzmianke
+                zalegle = self.log.conversation_after(koniec_backlogu,
+                                                      limit=None)
             for zdarzenie in zalegle:
                 if self._bylby_adresatem(zdarzenie, nick, role, groups):
                     await ws.send(protocol.dumps(

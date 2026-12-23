@@ -369,3 +369,26 @@ def test_kompakcja_po_nieudanym_cofnieciu_zapisu_nie_psuje_logu(tmp_path, monkey
     log.append({"type": "chat", "text": "po awarii"})
     assert b"\0" not in log.events_path.read_bytes()
     assert EventLog(tmp_path).conversation_after(0)[-1]["text"] == "po awarii"
+
+
+@pytest.mark.parametrize("dalej", ["snapshot", "append"])
+def test_obciecie_nieudanego_zapisu_nie_rusza_ramek_drugiego_huba(
+        tmp_path, monkeypatch, dalej):
+    from agentmachi.chat import store
+    a = EventLog(tmp_path)
+    a.append({"type": "chat", "text": "pierwsza"})
+    prawdziwy = store.os.fsync
+
+    def padl(fd):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(store.os, "fsync", padl)
+    with pytest.raises(OSError):
+        a.append({"type": "chat", "text": "odrzucona"})
+    monkeypatch.setattr(store.os, "fsync", prawdziwy)
+    EventLog(tmp_path).append({"type": "chat", "text": "cudza"})
+    if dalej == "snapshot":
+        with pytest.raises(ForeignWriterError):
+            a.save_snapshot({})
+    else:
+        a.append({"type": "chat", "text": "nasza"})
+    assert "cudza" in a.events_path.read_text()

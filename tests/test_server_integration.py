@@ -3730,6 +3730,9 @@ def test_wzmianka_w_trakcie_takeover_przezywa_kompakcje(tmp_path, kompakcja):
             async def w_oknie(nick):
                 await zamknij(nick)
                 await wzmianka()
+                for i in range(250):
+                    srv._append_durable({"type": "chat", "from": "xx",
+                                         "ts": 0.0, "text": f"x{i}"})
                 if kompakcja:
                     srv.snapshot()
 

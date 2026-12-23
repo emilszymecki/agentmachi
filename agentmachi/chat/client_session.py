@@ -344,21 +344,12 @@ class Session:
         if isinstance(seq, bool) or not isinstance(seq, int) or seq < 1:
             raise SessionError(f"invalid seq: {seq!r}")
         with self._state_lock():
-            disk = self._reload_locked() if self.path.exists() else None
-            if disk is None or disk["instance_id"] != self.instance_id:
-                # Pokoj skasowany w trakcie, a pliku nie ma albo zalozyl go
-                # juz ktos nowy: nasz kursor dotyczy starego logu. Wlasciwy
-                # wczyta `przed_hello` przy powrocie na kanal.
-                if seq <= self._state["last_applied_seq"]:
-                    return False
-                self._state["last_applied_seq"] = seq
-                return True
+            disk, nasz = self._stan_locked()
             if seq <= disk["last_applied_seq"]:
                 self._state = disk
                 return False
             disk["last_applied_seq"] = seq
-            _atomic_write_0600(self.path, disk)
-            self._state = disk
+            self._zapisz_locked(disk, nasz)
             return True
 
     def reset_cursor(self):
@@ -376,13 +367,12 @@ class Session:
         host:port, wiec swiezy log pod tym samym adresem wyglada jak
         cofniecie sie serwera)."""
         with self._state_lock():
-            disk = self._reload_locked()
+            disk, nasz = self._stan_locked()
             disk["last_applied_seq"] = 0
             disk["applied_activations"] = []
             disk.pop("wall_seen_seq", None)
             disk.pop("codex_wake", None)
-            _atomic_write_0600(self.path, disk)
-            self._state = disk
+            self._zapisz_locked(disk, nasz)
         return True
 
     @property
@@ -400,11 +390,11 @@ class Session:
         if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
             raise SessionError(f"invalid seq: {seq!r}")
         with self._state_lock():
-            disk = self._reload_locked()
+            disk, nasz = self._stan_locked()
             self._state = disk
             if seq > (-1 if self.wall_seen_seq is None else self.wall_seen_seq):
                 disk["wall_seen_seq"] = seq
-                _atomic_write_0600(self.path, disk)
+                self._zapisz_locked(disk, nasz)
 
     @property
     def codex_wake(self):
@@ -413,8 +403,8 @@ class Session:
         Siedzi w pliku sesji, bo ma dzielic los kursora: nowy hub na tym
         porcie albo `del` pokoju uniewazniaja oba naraz."""
         with self._state_lock():
-            self._state = self._reload_locked()
-        stan = self._state.get("codex_wake")
+            self._state, nasz = self._stan_locked()
+        stan = self._state.get("codex_wake") if nasz else None
         return stan if isinstance(stan, dict) else {}
 
     def update_codex_wake(self, zmien):
@@ -422,13 +412,12 @@ class Session:
         z odczytem: nasluch dopisuje numer w innym watku niz ten,
         ktory zdejmuje wyslane, i osobny zapis zjadlby swieza wzmianke."""
         with self._state_lock():
-            disk = self._reload_locked()
+            disk, nasz = self._stan_locked()
             stan = disk.get("codex_wake")
             stan = stan if isinstance(stan, dict) else {}
             zmien(stan)
             disk["codex_wake"] = stan
-            _atomic_write_0600(self.path, disk)
-            self._state = disk
+            self._zapisz_locked(disk, nasz)
         return stan
 
     def adopt_boot_identity(self, instance_id):
@@ -452,14 +441,13 @@ class Session:
         if not isinstance(instance_id, str) or not instance_id:
             raise SessionError(f"invalid instance_id: {instance_id!r}")
         with self._state_lock():
-            disk = self._reload_locked()
+            disk, _ = self._stan_locked()
             disk["instance_id"] = instance_id
             disk["last_applied_seq"] = 0
             disk["applied_activations"] = []
             disk.pop("wall_seen_seq", None)
             disk.pop("codex_wake", None)
-            _atomic_write_0600(self.path, disk)
-            self._state = disk
+            self._zapisz_locked(disk, True)   # swiadoma zmiana
         return instance_id
 
     def is_activation_applied(self, activation_id):
@@ -469,7 +457,7 @@ class Session:
         odwrotna kolejnosc gubi aktywacje bezpowrotnie)."""
         self._check_activation_id(activation_id)
         with self._state_lock():
-            disk = self._reload_locked()
+            disk, nasz = self._stan_locked()
             self._state = disk
             return activation_id in disk["applied_activations"]
 
@@ -478,11 +466,11 @@ class Session:
         okno do MAX_ACTIVATIONS. Idempotentne."""
         self._check_activation_id(activation_id)
         with self._state_lock():
-            disk = self._reload_locked()
+            disk, nasz = self._stan_locked()
             if activation_id not in disk["applied_activations"]:
                 disk["applied_activations"].append(activation_id)
                 del disk["applied_activations"][:-MAX_ACTIVATIONS]
-                _atomic_write_0600(self.path, disk)
+                self._zapisz_locked(disk, nasz)
             self._state = disk
 
     @staticmethod
@@ -493,9 +481,25 @@ class Session:
     def _reload_locked(self):
         # pod lockiem: swiezy odczyt z dysku (inny proces mogl zapisac)
         if not self.path.exists():
-            return self._load_or_create_locked(self._state["instance_id"])
-        raw = self.path.read_text(encoding="utf-8")
-        return json.loads(raw)
+            return None
+        return json.loads(self.path.read_text(encoding="utf-8"))
+
+    def _stan_locked(self):
+        """(stan, czy plik jest nadal nasz).
+
+        `del` pokoju kasuje plik pod zywym klientem, a nowy zaklada juz ktos
+        inny, z wlasnym `instance_id`. Nasz stan dotyczy wtedy starego logu:
+        zyje dalej w pamieci i nie trafia na dysk, dopoki `przed_hello` nie
+        wczyta wlasciwego przy powrocie na kanal."""
+        disk = self._reload_locked()
+        if disk is None or disk["instance_id"] != self.instance_id:
+            return self._state, False
+        return disk, True
+
+    def _zapisz_locked(self, stan, nasz):
+        if nasz:
+            _atomic_write_0600(self.path, stan)
+        self._state = stan
 
 
 class _StateLock:

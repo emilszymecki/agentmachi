@@ -16,6 +16,7 @@ import json
 import os
 import sys
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -711,8 +712,9 @@ class AgentmachiApp(App):
         self._wall_seq = 0    # najwyzszy pokazany seq: backlog powtarza wpisy
         self.connected = False
         # Wyslane stad i juz pokazane. Hub ich nie odsyla na zywo, ale po
-        # powrocie polaczenia oddaje je w backlogu.
-        self._pokazane = []
+        # powrocie polaczenia oddaje je w backlogu. Po `command_id`, nie po
+        # tresci: drugie „tak" moze byc inna wiadomoscia.
+        self._pokazane = set()
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="workspace"):
@@ -908,8 +910,7 @@ class AgentmachiApp(App):
             self._odezwal_sie(frame.get("from"), frame.get("seq"))
         if kind == "chat":
             if (frame.get("from") == self.adapter.identity.nick
-                    and frame.get("text") in self._pokazane):
-                self._pokazane.remove(frame["text"])
+                    and frame.get("command_id") in self._pokazane):
                 return
             self._log(frame.get("from", "?"), frame.get("text", ""))
         elif kind == "fyi":
@@ -1172,6 +1173,9 @@ class AgentmachiApp(App):
             event.input.clear()
             await self._run_local(frame)
             return
+        if frame["type"] == "chat":
+            frame["command_id"] = uuid.uuid4().hex[:12]
+            self._pokazane.add(frame["command_id"])
         try:
             await self.adapter.send(frame)
         except TuiError as exc:
@@ -1184,7 +1188,6 @@ class AgentmachiApp(App):
             self._odezwal_sie(self.adapter.identity.nick, max(
                 (p.last_seq for p in self.roster.values()), default=0))
         if frame["type"] == "chat":
-            self._pokazane.append(frame["text"])
             self._log(self.adapter.identity.nick, frame["text"],
                       style="bold green")
             # Fizyka kanalu: chat bez wzmianki trafia wylacznie do humanow

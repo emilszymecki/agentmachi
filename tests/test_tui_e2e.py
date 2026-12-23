@@ -520,7 +520,9 @@ def test_e2e_hub_zrywajacy_polaczenie_przy_wstawaniu_nie_zabija_tui(tmp_path):
     asyncio.run(s())
 
 
-def test_e2e_panel_liczy_cisze_na_biezaco_a_wlasna_wiadomosc_jest_raz(tmp_path):
+@pytest.mark.parametrize("druga", [False, True])
+def test_e2e_panel_liczy_cisze_na_biezaco_a_wlasna_wiadomosc_jest_raz(
+        tmp_path, druga):
     async def s():
         port = _free_port()
 
@@ -563,14 +565,21 @@ def test_e2e_panel_liczy_cisze_na_biezaco_a_wlasna_wiadomosc_jest_raz(tmp_path):
             await _until(pilot, lambda: any(
                 e.get("text") == "moja" for e in srv.log.conversation_after(0)),
                 opis="wlasna w logu")
+            if druga:       # odpowiedz przesuwa kursor za nasza wiadomosc
+                await nadaj(type="chat", text="odpowiedz")
+                await _until(pilot, lambda: ("beta", "odpowiedz")
+                             in app.history, opis="odpowiedz")
             await srv.stop()
             await _until(pilot, lambda: not app.connected, opis="rozlaczenie")
             srv = hub()
+            if druga:
+                srv._append({"type": "chat", "from": "Emil", "ts": 0.0,
+                             "text": "moja"})
             await srv.start()
             try:
                 await _until(pilot, lambda: app.connected, timeout=10,
                              opis="powrot")
-                assert app.history.count(("Emil", "moja")) == 1
+                assert app.history.count(("Emil", "moja")) == 1 + druga
             finally:
                 await srv.stop()
     asyncio.run(s())

@@ -353,7 +353,8 @@ def test_app_renders_and_sends_chat(tmp_path):
             await pilot.pause()
     asyncio.run(scenario())
     assert sent == [
-        {"type": "chat", "text": "czesc kanale"},
+        {"type": "chat", "text": "czesc kanale",
+         "command_id": sent[0]["command_id"]},
         {"type": "membership_set", "target": "beta",
          "groups": ["head", "admin"]}]
 
