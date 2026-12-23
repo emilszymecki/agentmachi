@@ -301,3 +301,57 @@ def test_adopt_boot_identity_odrzuca_pusta_tozsamosc(tmp_path):
     for zle in ("", None, 7):
         with pytest.raises(SessionError):
             s.adopt_boot_identity(zle)
+
+
+# --- wyscigi sprzatania z zywym klientem ------------------------------------
+
+def test_purge_miedzy_open_a_flock_nie_daje_dwoch_nasluchow(tmp_path, monkeypatch):
+    from agentmachi.chat import client_session as cs
+    a, prawdziwy, raz = make(tmp_path), cs._lock_exclusive, [True]
+
+    def lock(fd, blocking):
+        if raz and not blocking:
+            raz.clear()
+            purge_session_files(HUB, "beta", tmp_path)
+        return prawdziwy(fd, blocking=blocking)
+    monkeypatch.setattr(cs, "_lock_exclusive", lock)
+    a.acquire_listener_lock()
+    try:
+        assert not raz
+        with pytest.raises(ListenerLockHeld):
+            make(tmp_path).acquire_listener_lock()
+    finally:
+        a.release_listener_lock()
+
+
+def test_purge_w_trakcie_advance_nie_zostawia_starego_kursora(tmp_path, monkeypatch):
+    s = make(tmp_path)
+    s.advance(41)
+    prawdziwy, watki = Session._reload_locked, []
+
+    def reload(self):
+        stan = prawdziwy(self)
+        if not watki:
+            watki.append(threading.Thread(
+                target=purge_session_files, args=(HUB, "beta", tmp_path)))
+            watki[0].start()
+            watki[0].join(0.3)       # bez blokady skonczylby wlasnie teraz
+        return stan
+    monkeypatch.setattr(Session, "_reload_locked", reload)
+    s.advance(42)
+    watki[0].join(5)
+    assert not s.path.exists()
+    assert s.advance(43) and not s.path.exists(), "advance wskrzesil plik"
+    assert make(tmp_path).last_applied_seq == 0
+
+
+def test_przed_hello_po_skasowaniu_zaczyna_od_zera_z_ta_sama_tozsamoscia(tmp_path):
+    s = make(tmp_path)
+    s.advance(41)
+    s.przed_hello()
+    assert s.last_applied_seq == 41
+    kto = s.instance_id
+    purge_session_files(HUB, "beta", tmp_path)
+    s.przed_hello()
+    assert (s.last_applied_seq, s.instance_id) == (0, kto)
+    assert s.advance(1) and make(tmp_path).last_applied_seq == 1

@@ -44,6 +44,11 @@ zmienia.
 - `codex-wake`: zmiana nicka nie zeruje limitu tur ani pierwszeństwa człowieka.
 - Howto i skille mówią, po co jest ściana: wpis dociera do innych agentów przy
   następnym czytaniu, zwykła wiadomość bez wzmianki nie. Bez obowiązku.
+- Nasłuch, który przeżył skasowany pokój, wchodzi do nowego na tym samym porcie
+  zamiast głuchnąć; `del` nie daje dwóch nasłuchów ani starego kursora.
+- `frame` ze statusem kończy po 5 s także przy ruchu; odmowa wejścia bez nicka
+  jest czytelna; treść z `\r` lub enterem w statusie nie udaje osobnej linii;
+  `[wall]` podaje właściwy `--limit`.
 - Machi: agent Claude Code pod nickiem `machi` robi jedną rzecz: nazywa zyski
   („+ …, bo …”) i straty („- …, bo …”) z tego, co robią inni. Budzi go
   każda wiadomość w pokoju, także bez wzmianki. Zapytany odpowiada w pokoju,

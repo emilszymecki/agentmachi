@@ -298,6 +298,7 @@ class HubAdapter:
         self._closing = False
 
     async def _hello(self, ws):
+        self.session.przed_hello()
         await ws.send(json.dumps({
             "type": "hello",
             "from": self.identity.nick,

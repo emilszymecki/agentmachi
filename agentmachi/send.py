@@ -137,6 +137,8 @@ async def do_hello(ws, nick, session, token, role=None, context=None,
     serwera przy kursorze spoza logu niesie NAPRAWE NIEPRAWDZIWA (kaze
     skasowac plik sesji, choc kursor przyszedl z argumentu `--seq`), wiec
     wolajacy musi ja podmienic na wlasna."""
+    if isinstance(session, Session):
+        session.przed_hello()
     hello = {
         "type": "hello", "ts": 0.0,
         "instance_id": session.instance_id,
@@ -174,7 +176,8 @@ async def do_hello(ws, nick, session, token, role=None, context=None,
         # porcie) naprawia sie kasowaniem dokladnie tego pliku.
         print(f"hello rejected: {reply.get('text', reply) if isinstance(reply, dict) else reply}",
               file=sys.stderr)
-        print(f"your session file: {session.path}", file=sys.stderr)
+        if getattr(session, "path", None):   # bez nicka pliku jeszcze nie ma
+            print(f"your session file: {session.path}", file=sys.stderr)
         sys.exit(1)
     return reply
 
@@ -271,9 +274,11 @@ def _print_event(data):
         print(json.dumps(data, ensure_ascii=False), flush=True)
         return
     if data.get("type") == "session_metadata":
-        for linia in _czytelne_metadane(data):
-            print(f"{ZNACZNIK_METADANYCH} {linia}" if linia
-                  else ZNACZNIK_METADANYCH, flush=True)
+        # `state` moze miec `\n` w srodku, wiec znacznik dostaje kazda linia.
+        for wpis in _czytelne_metadane(data):
+            for linia in bezpieczne_linie(wpis):
+                print(f"{ZNACZNIK_METADANYCH} {linia}" if linia
+                      else ZNACZNIK_METADANYCH, flush=True)
         return
     if data.get("type") == "resync_state":
         # Jak `session_metadata`: ramka bez `text`, renderowana zamiast
@@ -296,10 +301,8 @@ def _print_event(data):
         print(json.dumps(data, ensure_ascii=False), flush=True)
         return
     prefiks = f"[{_znacznik_seq(data)}] {data.get('from', '?')}:"
-    # split("\n"), nie splitlines(): granica linii ma byc TA SAMA, ktora widzi
-    # `grep` po drugiej stronie potoku. splitlines() tnie takze na U+2028
-    # i \x85, wiec numeracja linii rozjechalaby sie z filtrem agenta.
-    for linia in str(text).split("\n"):
+    # Nie split("\n"): `\r` wraca do kolumny 0 i nadpisuje prefiks.
+    for linia in bezpieczne_linie(text):
         print(f"{prefiks} {linia}" if linia else prefiks, flush=True)
 
 
@@ -980,11 +983,14 @@ async def oneshot_frame(nick, frame):
         await ws.send(protocol.dumps(
             _sprawdz_rozmiar({"from": nick, "ts": 0.0, **frame})))
         try:
-            while True:
-                reply = json.loads(await asyncio.wait_for(ws.recv(), 5))
-                if isinstance(reply, dict) and reply.get("type") in (
-                        "ok", "error"):
-                    return reply
+            # Jeden termin na cala petle: liczony od kazdej ramki nie minalby
+            # nigdy, gdy ktos stale wola tego nicka.
+            async with asyncio.timeout(5):
+                while True:
+                    reply = json.loads(await ws.recv())
+                    if isinstance(reply, dict) and reply.get("type") in (
+                            "ok", "error"):
+                        return reply
         except asyncio.TimeoutError:
             return None  # np. status — serwer nie odsyla ACK i to jest OK
 
@@ -1351,9 +1357,11 @@ async def wall_news(nick):
     pokazane = nowe[-WALL_NEWS:]
     if pokazane:
         reszta = len(nowe) - len(pokazane)
+        # `wall` liczy tez wlasne wpisy, a `nowe` nie.
+        ile = len(wpisy) - wpisy.index(nowe[0])
         print(f"[wall] {len(nowe)} new remark(s), addressed to nobody — "
               f"unverified, no reply expected"
-              + (f"; {reszta} older: agentmachi wall --limit {len(nowe)}"
+              + (f"; {reszta} older: agentmachi wall --limit {ile}"
                  if reszta else ""), file=sys.stderr)
         for ramka in pokazane:
             print(f"[wall] {_linia_sciany(ramka)}", file=sys.stderr)

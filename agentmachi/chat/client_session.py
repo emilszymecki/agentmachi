@@ -116,6 +116,31 @@ def session_files(hub, nick, base_dir=None):
             base / f"{slug}.listener.lock"]
 
 
+def _zamek_aktualny(fd, path):
+    """Czy sciezka nadal prowadzi do pliku, ktory trzymamy.
+
+    Miedzy `open` a `flock` sprzatanie moze ten plik odlaczyc. Zamek na
+    odlaczonym i-wezle nikogo nie zatrzyma: nastepny zalozy nowy plik."""
+    try:
+        return os.path.samestat(os.fstat(fd), os.stat(path))
+    except FileNotFoundError:
+        return False
+
+
+def _otworz_zamek(path, blocking):
+    """Zablokowany fd pliku, do ktorego sciezka NAPRAWDE prowadzi."""
+    while True:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o600)
+        try:
+            _lock_exclusive(fd, blocking=blocking)
+            if _zamek_aktualny(fd, path):
+                return fd
+        except BaseException:
+            os.close(fd)
+            raise
+        os.close(fd)
+
+
 def _unlink_if_unlocked(path):
     """Skasuj plik ZAMKA tylko wtedy, gdy nikt go nie trzyma. Zwraca bool.
 
@@ -135,6 +160,8 @@ def _unlink_if_unlocked(path):
         except (BlockingIOError, OSError):
             return False                  # ktos trzyma — zostaw w spokoju
         try:
+            if not _zamek_aktualny(fd, path):
+                return False              # to juz cudzy, nowy zamek
             path.unlink()
             return True
         except OSError:
@@ -153,8 +180,11 @@ def purge_session_files(hub, nick, base_dir=None):
     kursor, state_lock, listener_lock = session_files(hub, nick, base_dir)
     usuniete = 0
     try:
-        kursor.unlink()
-        usuniete += 1
+        if kursor.exists():
+            # Pod lockiem: `advance` w toku zapisalby stary kursor z powrotem.
+            with _StateLock(state_lock):
+                kursor.unlink()
+            usuniete += 1
     except OSError:
         pass          # nie ma / cudze prawa — sprzatanie jest best-effort
     for zamek in (state_lock, listener_lock):
@@ -205,12 +235,9 @@ class Session:
     def acquire_listener_lock(self):
         """Lifetime-exclusive: dokladnie jeden listener per hub+nick.
         Trzymany przez zycie procesu (fd zostaje otwarty)."""
-        fd = os.open(self._listener_lock_path,
-                     os.O_WRONLY | os.O_CREAT, 0o600)
         try:
-            _lock_exclusive(fd, blocking=False)
+            fd = _otworz_zamek(self._listener_lock_path, blocking=False)
         except BlockingIOError:
-            os.close(fd)
             raise ListenerLockHeld(
                 f"another listener for this session is already running "
                 f"(lock: {self._listener_lock_path})")
@@ -224,7 +251,17 @@ class Session:
             self._listener_lock_fh = None
 
     # -- stan -------------------------------------------------------------
-    def _load_or_create_locked(self):
+    def przed_hello(self):
+        """Stan z dysku, zanim pojdzie w `hello`.
+
+        Nasluch zyje dluzej niz pokoj: `del` kasuje mu plik, a pod tym samym
+        adresem staje nowy hub z wlasna numeracja. Kursor z pamieci odcialby
+        jego ramki, wiec brak pliku = start od zera, z ta sama tozsamoscia."""
+        with self._state_lock():
+            self._state = self._load_or_create_locked(
+                self._state["instance_id"])
+
+    def _load_or_create_locked(self, instance_id=None):
         if self.path.exists():
             raw = self.path.read_text(encoding="utf-8")
             try:
@@ -249,8 +286,9 @@ class Session:
                     f"schema={SCHEMA}). Fail-closed. Fix: delete "
                     f"{self.path} = a deliberate full resync.")
             return state
-        instance = (self._przejmij_legacy_instance()
-                    if self._legacy_instance_file is not None else None)
+        instance = instance_id
+        if instance is None and self._legacy_instance_file is not None:
+            instance = self._przejmij_legacy_instance()
         state = {"schema": SCHEMA,
                  "instance_id": instance or str(uuid.uuid4()),
                  "last_applied_seq": 0,
@@ -306,6 +344,13 @@ class Session:
         if isinstance(seq, bool) or not isinstance(seq, int) or seq < 1:
             raise SessionError(f"invalid seq: {seq!r}")
         with self._state_lock():
+            if not self.path.exists():
+                # Pokoj skasowany w trakcie: zapis wskrzesilby stary kursor.
+                # Plik zalozy `przed_hello` przy powrocie na kanal.
+                if seq <= self._state["last_applied_seq"]:
+                    return False
+                self._state["last_applied_seq"] = seq
+                return True
             disk = self._reload_locked()
             if seq <= disk["last_applied_seq"]:
                 self._state = disk
@@ -446,6 +491,8 @@ class Session:
 
     def _reload_locked(self):
         # pod lockiem: swiezy odczyt z dysku (inny proces mogl zapisac)
+        if not self.path.exists():
+            return self._load_or_create_locked(self._state["instance_id"])
         raw = self.path.read_text(encoding="utf-8")
         return json.loads(raw)
 
@@ -458,8 +505,7 @@ class _StateLock:
         self._fd = None
 
     def __enter__(self):
-        self._fd = os.open(self._path, os.O_WRONLY | os.O_CREAT, 0o600)
-        _lock_exclusive(self._fd, blocking=True)
+        self._fd = _otworz_zamek(self._path, blocking=True)
         return self
 
     def __exit__(self, *exc):

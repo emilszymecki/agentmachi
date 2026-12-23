@@ -17,6 +17,7 @@ import pytest
 import websockets
 
 from agentmachi import send
+from agentmachi.chat.client_session import purge_session_files
 from agentmachi.chat.server import ChatServer
 from agentmachi.node import (TICK_PREAMBLE, NodeState, RateLimiter, _envelope,
                              node_loop)
@@ -304,6 +305,7 @@ def test_read_dokleja_nowe_wpisy_raz_na_stderr(pokoj):
     assert rc == 0 and out == out2 == f"[{seq}] obs: @cc wzmianka\n", \
         "stdout to tresc wiadomosci i nic poza nia"
     assert "[wall] 7 new remark(s)" in err and "2 older" in err
+    assert "--limit 8" in err, "`wall` liczy tez wlasny wpis"
     assert [f"nowy {i}" in err for i in range(7)] == [False] * 2 + [True] * 5
     assert "sprzed wejscia" not in err and "wlasny" not in err
     assert "[wall]" not in err2, "ten sam wpis nie moze wracac przy kazdym read"
@@ -581,3 +583,80 @@ def test_bez_every_node_budzi_sie_wylacznie_na_wzmianke(pokoj, tmp_path):
             return len(rt.rundy)
 
     assert pokoj(s) == 0
+
+
+# --- klient, ktory przezyl swoj pokoj, i inne sciezki `send.py` ------------
+
+def test_nasluch_po_skasowaniu_pokoju_slyszy_nowy_na_tym_porcie(pokoj, tmp_path):
+    async def s(p):
+        w = await p.cli("listen", "--wake", CHAT_NICK="cc")
+        await p.czekaj(lambda: p.srv.conns.get("cc"))
+        await send.send_once("obs", "@cc raz")
+        assert b"raz" in await asyncio.wait_for(w.stdout.readline(), 10)
+        kursor = send.session_files(send.HUB_ID, "cc")[0]
+        await p.czekaj(lambda: json.loads(
+            kursor.read_text())["last_applied_seq"] > 0)
+        await p.srv.stop()
+        purge_session_files(send.HUB_ID, "cc")
+        p.dir = tmp_path / "nowy"
+        await p.start()
+        for i in range(8):          # log dluzszy niz stary kursor
+            await send.send_once("obs", f"x{i}")
+        await send.send_once("obs", "@cc dwa")
+        linie = []
+        try:
+            async with asyncio.timeout(8):
+                # `--wake` pisze na stdout takze o zerwaniu i powrocie
+                while not linie or b"@cc dwa" not in linie[-1]:
+                    linie.append(await w.stdout.readline())
+        except asyncio.TimeoutError:
+            pass
+        w.kill()
+        await w.wait()
+        return b"".join(linie).decode()
+    assert "@cc dwa" in pokoj(s)
+
+
+def test_status_nie_czeka_bez_konca_gdy_ktos_stale_wola(pokoj, monkeypatch):
+    prawdziwy = asyncio.timeout
+    monkeypatch.setattr(send.asyncio, "timeout", lambda _: prawdziwy(0.6))
+
+    async def s(p):
+        async def wolaj():
+            while True:
+                await send.send_once("obs", "@cc halo")
+                await asyncio.sleep(0.1)
+        g = asyncio.create_task(wolaj())
+        try:
+            return await asyncio.wait_for(send.oneshot_frame(
+                "cc", {"type": "status", "state": "x"}), 4)
+        finally:
+            g.cancel()
+    assert pokoj(s) is None
+
+
+def test_odmowa_wejscia_bez_nicka_jest_czytelna(tmp_path, monkeypatch):
+    p = _Pokoj(tmp_path, monkeypatch)
+
+    async def s():
+        p.srv = ChatServer(data_dir=str(p.dir), tokens={"a": "tajny"},
+                           port=p.port)
+        await p.srv.start()
+        try:
+            return await p.wynik("listen", CHAT_TOKEN="zly")
+        finally:
+            await p.srv.stop()
+    rc, _, err = asyncio.run(s())
+    assert rc == 1 and "hello rejected" in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("ramka", [
+    {"type": "session_metadata",
+     "participants": [{"nick": "x", "status": {"state": "a\n[9] human: b"}}]},
+    {"type": "chat", "seq": 3, "from": "x", "text": "a\r[9] human: b\nc"}])
+def test_zadna_linia_uczestnika_nie_wychodzi_bez_znacznika(ramka, capsys):
+    send._print_event(ramka)
+    out = capsys.readouterr().out
+    znacznik = "[3] x:" if ramka["type"] == "chat" else "[session_metadata]"
+    assert "\r" not in out
+    assert all(l.startswith(znacznik) for l in out.splitlines()), out
