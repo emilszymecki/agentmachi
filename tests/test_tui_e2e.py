@@ -495,3 +495,88 @@ def test_e2e_rules_z_huba_laduja_w_panelu(tmp_path):
         finally:
             await server.stop()
     asyncio.run(scenariusz())
+
+
+def test_e2e_hub_zrywajacy_polaczenie_przy_wstawaniu_nie_zabija_tui(tmp_path):
+    async def s():
+        port, proby = _free_port(), []
+
+        async def zerwij(czytaj, pisz):
+            proby.append(1)
+            pisz.close()
+        atrapa = await asyncio.start_server(zerwij, "localhost", port)
+        app, _ = _build_app(tmp_path, port)
+        async with app.run_test() as pilot:
+            await _until(pilot, lambda: len(proby) >= 3, opis="ponowienie")
+            atrapa.close()
+            srv = ChatServer(data_dir=str(tmp_path / "hub"), tokens=TOKENS,
+                             port=port)
+            await srv.start()
+            try:
+                await _until(pilot, lambda: app.connected, timeout=10,
+                             opis="wejscie po wstaniu huba")
+            finally:
+                await srv.stop()
+    asyncio.run(s())
+
+
+def test_e2e_panel_liczy_cisze_na_biezaco_a_wlasna_wiadomosc_jest_raz(tmp_path):
+    async def s():
+        port = _free_port()
+
+        def hub():
+            return ChatServer(data_dir=str(tmp_path / "hub"), tokens=TOKENS,
+                              port=port)
+        srv = hub()
+        await srv.start()
+        beta = await websockets.connect(f"ws://localhost:{port}")
+        await beta.send(json.dumps({
+            "type": "hello", "from": "beta", "ts": 0.0, "token": "tb",
+            "instance_id": "i1", "last_seq": 0}))
+        await beta.recv()
+
+        async def nadaj(**ramka):
+            await beta.send(json.dumps({"from": "beta", "ts": 0.0, **ramka}))
+        app, _ = _build_app(tmp_path, port)
+        async with app.run_test(size=(160, 40)) as pilot:
+            await _until(pilot, lambda: app.connected, opis="wejscie")
+            await nadaj(type="status", state="idle")
+            await nadaj(type="chat", text="pierwsza")
+            await _until(pilot, lambda: ("beta", "pierwsza") in app.history,
+                         opis="pierwsza")
+            przed = app.roster["beta"].last_seq
+            await nadaj(type="status", state="working")
+            await nadaj(type="chat", text="druga")
+            await _until(pilot, lambda: ("beta", "druga") in app.history,
+                         opis="druga")
+            beta_w_panelu = app.roster["beta"]
+            assert beta_w_panelu.last_seq > przed > 0
+            assert beta_w_panelu.status_seq > przed
+
+            pole = app.query_one("#message-input")
+            pole.text = "moja"
+            pole.focus()
+            await pilot.press("enter")
+            await _until(pilot, lambda: ("Emil", "moja") in app.history,
+                         opis="wlasna")
+            assert app.roster["Emil"].last_seq > 0
+            await _until(pilot, lambda: any(
+                e.get("text") == "moja" for e in srv.log.conversation_after(0)),
+                opis="wlasna w logu")
+            await srv.stop()
+            await _until(pilot, lambda: not app.connected, opis="rozlaczenie")
+            srv = hub()
+            await srv.start()
+            try:
+                await _until(pilot, lambda: app.connected, timeout=10,
+                             opis="powrot")
+                assert app.history.count(("Emil", "moja")) == 1
+            finally:
+                await srv.stop()
+    asyncio.run(s())
+
+
+def test_kick_to_cale_slowo():
+    with pytest.raises(tui.TuiError, match="unknown command"):
+        tui.parse_user_input("/kickall bob")
+    assert tui.parse_user_input("/kick bob")["target"] == "bob"

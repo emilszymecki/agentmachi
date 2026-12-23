@@ -239,6 +239,10 @@ class EventLog:
         return top
 
     def save_snapshot(self, state):
+        # Najpierw ogon po nieudanym zapisie: kompakcja zmienia dlugosc pliku,
+        # wiec obciecie po niej, pod starym offsetem, dopisaloby zera.
+        if self._urwany_od is not None:
+            self._obetnij_urwany()
         # Nie przepisuj logu, ktorego nie jestes jedynym autorem. Seq na
         # dysku wyzszy niz nasz last_seq oznacza, ze pisal tam inny proces —
         # kompakcja skasowalaby jego ramki. Fail-fast zostawia plik nietkniety.

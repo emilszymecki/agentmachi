@@ -355,3 +355,15 @@ def test_przed_hello_po_skasowaniu_zaczyna_od_zera_z_ta_sama_tozsamoscia(tmp_pat
     s.przed_hello()
     assert (s.last_applied_seq, s.instance_id) == (0, kto)
     assert s.advance(1) and make(tmp_path).last_applied_seq == 1
+
+
+def test_spozniony_advance_nie_pisze_do_sesji_zalozonej_po_skasowaniu(tmp_path):
+    stara = make(tmp_path)
+    stara.advance(100)
+    purge_session_files(HUB, "beta", tmp_path)
+    nowa = make(tmp_path)
+    assert stara.advance(101) is True and stara.advance(101) is False
+    nowa.przed_hello()
+    assert nowa.last_applied_seq == 0
+    stara.przed_hello()
+    assert (stara.last_applied_seq, stara.instance_id) == (0, nowa.instance_id)

@@ -460,3 +460,24 @@ def test_replay_hello_bez_adresu_nie_zwalnia_wiazania():
     registry.replay_hello("agent1", "inst-2", None)
     with pytest.raises(AuthError):
         registry.open_hello("agent1", "inst-3", "100.64.0.9")
+
+
+def test_token_spoza_ascii_to_zly_token_a_nie_wyjatek():
+    r = Registry({"a": "tajny", "b": "żółw"})
+    with pytest.raises(AuthError, match="bad token"):
+        r.hello("a", "i1", "żółw")
+    assert r.hello("b", "i1", "żółw") == 1
+
+
+@pytest.mark.parametrize("nick", ["jan.kowalski", "foo-", "a@b", "all"])
+def test_nowy_nick_musi_dac_sie_zawolac_a_znany_wraca(nick):
+    with pytest.raises(AuthError, match="cannot be mentioned"):
+        Registry({}).open_hello(nick, "i1")
+    stary = Registry({})
+    stary.replay_hello(nick, "i1")
+    assert stary.open_hello(nick, "i1") == 1
+
+
+@pytest.mark.parametrize("nick", ["ok-nick", "łoś_2", "日本"])
+def test_zwykle_nicki_dalej_wchodza(nick):
+    assert Registry({}).open_hello(nick, "i1") == 1

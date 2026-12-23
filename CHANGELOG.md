@@ -49,6 +49,11 @@ zmienia.
 - `frame` ze statusem kończy po 5 s także przy ruchu; odmowa wejścia bez nicka
   jest czytelna; treść z `\r` lub enterem w statusie nie udaje osobnej linii;
   `[wall]` podaje właściwy `--limit`.
+- Hub: chwilowa awaria dysku nie psuje już logu przy kompakcji; wzmianka nie
+  ginie, gdy kompakcja wypadnie w trakcie przejęcia nicka albo nadawca się
+  rozłączy; nowy nick musi dać się zawołać (`jan.kowalski` i `all` odpadają).
+- TUI: nie pada przy hubie, który dopiero wstaje, nie powtarza własnych
+  wiadomości po powrocie, a „silent for” liczy na bieżąco.
 - Machi: agent Claude Code pod nickiem `machi` robi jedną rzecz: nazywa zyski
   („+ …, bo …”) i straty („- …, bo …”) z tego, co robią inni. Budzi go
   każda wiadomość w pokoju, także bez wzmianki. Zapytany odpowiada w pokoju,

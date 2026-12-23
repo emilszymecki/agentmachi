@@ -221,7 +221,7 @@ def parse_user_input(value):
             raise TuiError("usage: /wall <text> — a remark for nobody in "
                            "particular; wakes no agent")
         return {"type": "fyi", "text": tresc}
-    if text.startswith("/kick"):
+    if text.split()[0] == "/kick":
         # Wyrzucenie uczestnika. Uprawnienie (human albo grupa admin)
         # egzekwuje serwer, ale nie udajemy tu, ze to zwykla komenda.
         parts = text.split()
@@ -470,7 +470,9 @@ class HubAdapter:
                         "text": f"FAIL-CLOSED: {exc}"}))
                     await _maybe_await(on_status(f"FAIL-CLOSED: {exc}", False))
                     return
-                except (OSError, websockets.exceptions.ConnectionClosed) as exc:
+                except (OSError, websockets.exceptions.ConnectionClosed,
+                        # proxy albo tunel przed wstajacym hubem
+                        websockets.exceptions.InvalidHandshake) as exc:
                     if self._closing:
                         break
                     await _maybe_await(on_status(
@@ -708,6 +710,9 @@ class AgentmachiApp(App):
         self.wall = []        # to samo dla panelu Wall
         self._wall_seq = 0    # najwyzszy pokazany seq: backlog powtarza wpisy
         self.connected = False
+        # Wyslane stad i juz pokazane. Hub ich nie odsyla na zywo, ale po
+        # powrocie polaczenia oddaje je w backlogu.
+        self._pokazane = []
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="workspace"):
@@ -853,6 +858,8 @@ class AgentmachiApp(App):
 
     async def apply_status(self, message, connected):
         self.connected = bool(connected)
+        if connected:
+            self._pokazane.clear()      # backlog juz za nami
         self.query_one("#connection-status", Static).update(Text(str(message)))
         self.query_one("#message-input", MessageInput).disabled = not self.connected
         own = self.roster.get(self.adapter.identity.nick)
@@ -897,7 +904,13 @@ class AgentmachiApp(App):
                       style="bold red")
             return
         kind = frame.get("type")
+        if kind in ("chat", "fyi"):
+            self._odezwal_sie(frame.get("from"), frame.get("seq"))
         if kind == "chat":
+            if (frame.get("from") == self.adapter.identity.nick
+                    and frame.get("text") in self._pokazane):
+                self._pokazane.remove(frame["text"])
+                return
             self._log(frame.get("from", "?"), frame.get("text", ""))
         elif kind == "fyi":
             self._log_wall(frame.get("from", "?"), frame.get("text", ""),
@@ -943,6 +956,9 @@ class AgentmachiApp(App):
                     nick, Participant(nick, "agent", []))
                 participant.status = state
                 participant.status_note = _opis_deklaracji(frame)
+                seq = frame.get("seq")
+                if isinstance(seq, int):
+                    participant.status_seq = seq
                 self._render_participants()
         elif kind == "workspace":
             # Stan do panelu, nie zdarzenie rozmowy. Pusta ramka odwoluje wpis.
@@ -993,6 +1009,14 @@ class AgentmachiApp(App):
             # ze nie przyszla.
             self._log("server", f"unhandled frame {kind!r}: {frame}",
                       style="dim yellow")
+
+    def _odezwal_sie(self, nick, seq):
+        """„silent for N" ma liczyc od ostatniej wiadomosci, nie od wejscia."""
+        uczestnik = self.roster.get(nick) if isinstance(nick, str) else None
+        if uczestnik is None or not isinstance(seq, int):
+            return
+        uczestnik.last_seq = max(uczestnik.last_seq, seq)
+        self._render_participants()
 
     def _apply_participants_snapshot(self, participants):
         if not isinstance(participants, list):
@@ -1155,7 +1179,12 @@ class AgentmachiApp(App):
             return
         event.input.remember(event.text)
         event.input.clear()
+        if frame["type"] in ("chat", "fyi"):
+            # Numeru wlasnej ramki hub nie odsyla; najblizszy znany wystarczy.
+            self._odezwal_sie(self.adapter.identity.nick, max(
+                (p.last_seq for p in self.roster.values()), default=0))
         if frame["type"] == "chat":
+            self._pokazane.append(frame["text"])
             self._log(self.adapter.identity.nick, frame["text"],
                       style="bold green")
             # Fizyka kanalu: chat bez wzmianki trafia wylacznie do humanow

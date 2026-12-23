@@ -12,6 +12,8 @@ przypisania serwera (patrz server.py).
 import hmac
 import unicodedata
 
+from agentmachi.chat.protocol import parse_mentions
+
 _VALID_ROLES = ("agent", "human")
 
 # Kategorie Unicode, ktorych nick miec NIE MOZE. Lista jest po WLASNOSCI,
@@ -145,7 +147,9 @@ class Registry:
         expected = self.tokens[nick]
         if not isinstance(token, str) or not token:
             raise AuthError(f"bad token for {nick}")
-        if not hmac.compare_digest(expected, token):
+        # Bajty: dla napisow spoza ASCII compare_digest rzuca TypeError.
+        if not hmac.compare_digest(expected.encode("utf-8", "surrogatepass"),
+                                   token.encode("utf-8", "surrogatepass")):
             raise AuthError(f"bad token for {nick}")
         if not isinstance(instance_id, str) or not instance_id:
             raise AuthError(f"bad instance_id for {nick}")
@@ -201,6 +205,12 @@ class Registry:
                     f"nick {nick} is pinned to a different address; pick "
                     f"another nick or ask a moderator to release it (kick)")
         if nick not in self.roles:
+            # Tylko NOWY nick: uczestnik, ktorego pokoj juz zna, musi moc
+            # wrocic. `@jan.kowalski` wola `jan`, a `@all` wszystkich.
+            if nick == "all" or parse_mentions(f"@{nick}") != {nick}:
+                raise AuthError(
+                    f"nick {nick!r} cannot be mentioned: use letters, digits "
+                    f"and _ with single hyphens inside, and not 'all'")
             # BEZ domyslnej grupy — patrz docstring.
             self.roles[nick] = "agent"
             self.groups[nick] = []

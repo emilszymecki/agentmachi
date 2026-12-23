@@ -694,6 +694,9 @@ class ChatServer:
         frame.pop("target", None)
         seq = self._append(frame)  # trwaly zapis PRZED publikacja (niezmiennik f)
         frame["seq"] = seq
+        # Przed ostrzezeniami: nadawca, ktory zdazyl sie rozlaczyc, przerywa
+        # `_error` wyjatkiem, a adresaci nie moga za to placic.
+        await self._publish_chat(frame, mentions, groups_mentioned, set(unknown_groups))
         if unknown_groups:
             # Ostrzezenie musi powiedziec, co sie stalo z RAMKA, nie tylko co
             # jest nie tak ze wzmianka. Samo "unknown group: X" agenci biora
@@ -737,7 +740,6 @@ class ChatServer:
                      f"like any other chat — into the log, to connected "
                      f"humans, and to mentions of participants who do exist. "
                      f"Who is on the channel: agentmachi board.")
-        await self._publish_chat(frame, mentions, groups_mentioned, set(unknown_groups))
 
     # -- hello / auth --------------------------------------------------------
     @staticmethod
@@ -1125,7 +1127,7 @@ class ChatServer:
                     self.snapshot()
                 # Nie `log.snapshot_seq`: gdy snapshot sie nie udal, ta
                 # etykieta jest starsza niz wysylany stan.
-                wire_snapshot_seq = self.log.last_seq
+                wire_snapshot_seq = koniec_backlogu = self.log.last_seq
                 # Wire resync state = DOKLADNIE persisted snapshot state
                 # (_stan_trwaly), nie okrojony.
                 # Resync niesie takze PAMIEC kanalu. `state` odtwarza rejestr
@@ -1176,15 +1178,12 @@ class ChatServer:
             # wzmianka obudzilaby go z opoznieniem albo wcale. Duplikaty sa
             # bezpieczne: klient tnie po `seq <= last_applied_seq`, wiec
             # ramka doreczona juz na zywo zostanie tu odrzucona.
-            # `events_after` zwraca None jako SYGNAL "resync_required", nie
-            # jako pusta liste. Gdy galaz resync zrobila wyzej pelny
-            # `snapshot()`, granica lezy ZA `koniec_backlogu` i dostajemy
-            # None. Gdy stan byl identyczny z persisted snapshotem, globalna
-            # granica sie nie rusza i dogonienie normalnie zwraca eventy.
-            # `or ()` obsluguje obie legalne sciezki; iteracja po None wprost
-            # wywala handler kodem 1011.
-            #
-            for zdarzenie in (self.log.events_after(koniec_backlogu) or ()):
+            # None = w tym oknie wypadla kompakcja. Rozmowa ja przezywa na
+            # dysku, wiec doganiamy stamtad, zamiast zgubic wzmianke.
+            zalegle = self.log.events_after(koniec_backlogu)
+            if zalegle is None:
+                zalegle = self.log.conversation_after(koniec_backlogu)
+            for zdarzenie in zalegle:
                 if self._bylby_adresatem(zdarzenie, nick, role, groups):
                     await ws.send(protocol.dumps(
                         protocol.clamp_frame(zdarzenie)))

@@ -350,3 +350,22 @@ def test_zapis_urwany_przez_pelny_dysk_nie_psuje_nastepnej_ramki(tmp_path):
     log.append({"type": "chat", "from": "a", "text": "druga"})
     assert [e["text"] for e in log.conversation_after(0)] == ["pierwsza", "druga"]
     assert EventLog(tmp_path).last_seq == 2
+
+
+def test_kompakcja_po_nieudanym_cofnieciu_zapisu_nie_psuje_logu(tmp_path, monkeypatch):
+    from agentmachi.chat import store
+    log = EventLog(tmp_path)
+    for i in range(300):
+        log.append({"type": "hello" if i % 2 else "chat", "text": "t" * 20})
+    prawdziwy = store.os.fsync
+
+    def padl(fd):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(store.os, "fsync", padl)
+    with pytest.raises(OSError):
+        log.append({"type": "chat", "text": "odrzucona"})
+    monkeypatch.setattr(store.os, "fsync", prawdziwy)
+    log.save_snapshot({})
+    log.append({"type": "chat", "text": "po awarii"})
+    assert b"\0" not in log.events_path.read_bytes()
+    assert EventLog(tmp_path).conversation_after(0)[-1]["text"] == "po awarii"

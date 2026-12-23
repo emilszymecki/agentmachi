@@ -344,14 +344,15 @@ class Session:
         if isinstance(seq, bool) or not isinstance(seq, int) or seq < 1:
             raise SessionError(f"invalid seq: {seq!r}")
         with self._state_lock():
-            if not self.path.exists():
-                # Pokoj skasowany w trakcie: zapis wskrzesilby stary kursor.
-                # Plik zalozy `przed_hello` przy powrocie na kanal.
+            disk = self._reload_locked() if self.path.exists() else None
+            if disk is None or disk["instance_id"] != self.instance_id:
+                # Pokoj skasowany w trakcie, a pliku nie ma albo zalozyl go
+                # juz ktos nowy: nasz kursor dotyczy starego logu. Wlasciwy
+                # wczyta `przed_hello` przy powrocie na kanal.
                 if seq <= self._state["last_applied_seq"]:
                     return False
                 self._state["last_applied_seq"] = seq
                 return True
-            disk = self._reload_locked()
             if seq <= disk["last_applied_seq"]:
                 self._state = disk
                 return False

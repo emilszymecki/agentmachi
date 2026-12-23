@@ -3706,3 +3706,63 @@ def test_przejecie_wyprzedzone_przez_nowsze_nie_zostaje_drugim_sluchaczem(
                                     "ts": 0.0, "text": "@beta hej"}))
         assert (await recv(trzeci))["text"] == "@beta hej"
     asyncio.run(srv(scenariusz))
+
+
+async def _wejdz(port, nick, instance):
+    ws = await websockets.connect(f"ws://localhost:{port}")
+    await ws.send(json.dumps({"type": "hello", "from": nick, "ts": 0.0,
+                              "instance_id": instance, "last_seq": 0,
+                              "token": f"t-{nick}"}))
+    return ws, json.loads(await asyncio.wait_for(ws.recv(), 5))
+
+
+@pytest.mark.parametrize("kompakcja", [False, True])
+def test_wzmianka_w_trakcie_takeover_przezywa_kompakcje(tmp_path, kompakcja):
+    async def s():
+        port = _free_port()
+        srv = ChatServer(data_dir=str(tmp_path), port=port,
+                         tokens={"cc": "t-cc", "xx": "t-xx"})
+        await srv.start()
+        try:
+            await _wejdz(port, "cc", "stary")
+            zamknij = srv._close_stale_sockets
+
+            async def w_oknie(nick):
+                await zamknij(nick)
+                await wzmianka()
+                if kompakcja:
+                    srv.snapshot()
+
+            async def wzmianka():
+                srv._append({"type": "chat", "from": "xx", "ts": 0.0,
+                             "text": "@cc obudz sie"})
+            srv._close_stale_sockets = w_oknie
+            ws, reply = await _wejdz(port, "cc", "nowy")
+            assert reply["type"] == "ok"
+            return json.loads(await asyncio.wait_for(ws.recv(), 3))
+        finally:
+            await srv.stop()
+    assert asyncio.run(s())["text"] == "@cc obudz sie"
+
+
+def test_nadawca_zerwany_przy_ostrzezeniu_nie_zabiera_wiadomosci_adresatowi(tmp_path):
+    async def s():
+        port = _free_port()
+        srv = ChatServer(data_dir=str(tmp_path), port=port,
+                         tokens={"cc": "t-cc", "xx": "t-xx"})
+        await srv.start()
+        try:
+            cc, _ = await _wejdz(port, "cc", "i1")
+            xx, _ = await _wejdz(port, "xx", "i2")
+            blad = srv._error
+
+            async def zerwany(ws, *a, **k):
+                await ws.close()
+                return await blad(ws, *a, **k)
+            srv._error = zerwany
+            await xx.send(json.dumps({"type": "chat", "from": "xx", "ts": 0.0,
+                                      "text": "@cc @nikogo hej"}))
+            return json.loads(await asyncio.wait_for(cc.recv(), 3))
+        finally:
+            await srv.stop()
+    assert asyncio.run(s())["text"] == "@cc @nikogo hej"
